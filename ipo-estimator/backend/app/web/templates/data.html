@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% block title %}Data{% endblock %}
+{% block content %}
+<h1>Data</h1>
+<section class="panel">
+  <h2>Import a CSV</h2>
+  <p class="small muted">Import past IPOs first, then outcomes, subscription, GMP and anchors. Times are IST. Leave unknown cells blank.</p>
+  <form method="post" action="/data/import" enctype="multipart/form-data" class="upload">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Type <select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ k }}</option>{% endfor %}</select></label>
+    <label>File <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label class="check"><input type="checkbox" name="strict" value="true"> Reject the whole file if any row is bad</label>
+    <button type="submit">Import</button>
+  </form>
+  <p class="small">Templates: {% for t in templates %}<a href="/data/templates/{{ t }}">{{ t }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% if result %}
+  <div class="result {{ 'ok' if result.committed and not result.errors else ('warnbox' if result.committed else 'error') }}">
+    <strong>{{ filename }} ({{ result.kind }}):</strong> {{ result.rows_read }} rows read, {{ result.imported }} new, {{ result.updated }} updated,
+    {{ result.errors | length }} problems. {{ 'Saved.' if result.committed else 'Nothing was imported.' }}
+    {% if result.errors %}<ul class="small">{% for e in result.errors[:100] %}<li>Row {{ e.row }}{% if e.column %} [{{ e.column }}]{% endif %}: {{ e.error }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Data quality</h2>
+  {% set s = report.stats %}{% set a = report.acceptance %}
+  <p>{{ s.ipos }} IPOs · {{ s.outcomes }} outcomes · {{ s.subscription_snapshots }} subscription figures · {{ s.gmp_observations }} GMP observations across {{ s.ipos_with_gmp }} IPOs</p>
+  <ul>
+    <li>Years with outcomes: {{ a.years_with_outcomes | join(', ') or 'none' }}: <strong>{{ 'meets' if a.meets_min_years else 'does not meet' }}</strong> the 3-year target</li>
+    <li>GMP coverage: {{ a.gmp_coverage_pct }}%: {{ 'enough for a GMP model too' if a.gmp_sufficient_for_gmp_model else 'too sparse for a GMP model; listing gain will be the target, GMP used where present' }}</li>
+  </ul>
+  {% if report.outcomes_per_year %}
+  <table class="compact"><thead><tr><th>Year</th><th class="r">Mainboard</th><th class="r">SME</th></tr></thead>
+  <tbody>{% for y, c in report.outcomes_per_year.items() %}<tr><td>{{ y }}</td><td class="r">{{ c.get('MAINBOARD', 0) }}</td><td class="r">{{ c.get('SME', 0) }}</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
+  {% set cov = report.coverage %}
+  <details><summary>Coverage gaps ({{ cov.listed_without_outcome | length }} listed without outcome, {{ cov.with_outcome_without_subscription | length }} without subscription)</summary>
+    <h3>Listed without outcome</h3><ul class="small">{% for x in cov.listed_without_outcome %}<li>{{ x }}</li>{% else %}<li>None</li>{% endfor %}</ul>
+    <h3>Outcome but no subscription</h3><ul class="small">{% for x in cov.with_outcome_without_subscription %}<li>{{ x }}</li>{% else %}<li>None</li>{% endfor %}</ul>
+    <h3>No final-day subscription</h3><ul class="small">{% for x in cov.with_outcome_without_final_day_subscription %}<li>{{ x }}</li>{% else %}<li>None</li>{% endfor %}</ul>
+  </details>
+  <details><summary>Missing values in listed IPOs</summary>
+    <table class="compact"><tbody>{% for f, m in report.missing_values_listed_ipos.items() if m.missing %}<tr><td>{{ f }}</td><td class="r">{{ m.missing }}</td><td class="r">{{ m.pct }}%</td></tr>{% else %}<tr><td>None missing</td></tr>{% endfor %}</tbody></table>
+  </details>
+  <details><summary>Outliers to review ({{ report.outliers | length }})</summary>
+    <ul class="small">{% for o in report.outliers %}<li>{{ o.ipo }}: {{ o.field }} = {{ o.value }}{% if o.note %} ({{ o.note }}){% endif %}</li>{% else %}<li>None</li>{% endfor %}</ul>
+  </details>
+  <details><summary>Date problems ({{ report.date_inconsistencies | length }})</summary>
+    <ul class="small">{% for d in report.date_inconsistencies %}<li>{{ d.ipo }}: {{ d.issue }}</li>{% else %}<li>None</li>{% endfor %}</ul>
+  </details>
+  <details><summary>Possible duplicates ({{ report.possible_duplicates | length }})</summary>
+    <ul class="small">{% for d in report.possible_duplicates %}<li>{{ d.reason }}: {{ d.ipos | join(' / ') }}</li>{% else %}<li>None</li>{% endfor %}</ul>
+  </details>
+</section>
+{% endblock %}

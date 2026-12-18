@@ -3,35 +3,59 @@
 > **Private analysis tool for personal and family use. Not investment advice.
 > Estimates can be wrong. Not for distribution.**
 
-Tracks upcoming Indian mainboard and SME IPOs and, in later phases, estimates
-listing gain with prediction intervals. See [docs/PLAN.md](docs/PLAN.md) for
+A private website that tracks upcoming Indian mainboard and SME IPOs and, in later
+phases, estimates listing gain with prediction intervals. See [docs/PLAN.md](docs/PLAN.md) for
 architecture, phases and risks.
 
-Current state: **Phase 2** (schema, sources, IPO discovery, historical CSV import, data quality report, read-only API).
+Current state: **Phase 2 + website** (sources, IPO discovery, historical CSV import,
+data quality report, family website, JSON API). No estimates yet (Phase 5).
+
+## The website
+
+One password for the family (`FAMILY_WEB_PASSWORD`). Pages:
+
+| Page | What |
+|---|---|
+| `/` IPOs | open, upcoming, closed and recently listed IPOs; Mainboard / SME filter; latest subscription and GMP; stale flags |
+| `/ipo/{id}` | key terms, subscription over time, GMP history, anchors, actual listing, and where each number came from |
+| `/past` | listed IPOs with listing gain, day-1 close and last GMP (predictions appear here later) |
+| `/status` | every job and source with last success, failure and error; configured sources; training data readiness |
+| `/data` | upload historical CSVs, download templates, data quality report |
+
+On a phone, open the site and use "Add to Home screen": it opens like an app,
+and pages you've viewed stay readable offline (with an "offline" banner and
+the time they were saved). Logging out clears the saved pages from that device.
+
+Security: signed login cookie (30 days), CSRF tokens on every form, 15-minute
+lockout after 5 wrong passwords, strict content security policy, no search
+engine indexing. Put it behind HTTPS before sharing the link.
 
 ## Setup (local, SQLite)
 
 ```bash
 cd ipo-estimator
-cp .env.example .env        # set FAMILY_API_TOKEN to a long random string
+cp .env.example .env        # set FAMILY_WEB_PASSWORD, SESSION_SECRET, FAMILY_API_TOKEN
 cd backend
 pip install -e ".[dev]"
 cp ../.env .env             # the backend reads .env from its working directory
+echo COOKIE_SECURE=false >> .env   # local http only; keep true in production
 alembic upgrade head
 python -m pytest            # all tests use saved fixtures; no network
+uvicorn app.api.main:app --reload  # then open http://localhost:8000
 ```
 
 ## Setup (Docker, PostgreSQL)
 
 ```bash
 cd ipo-estimator
-cp .env.example .env        # set FAMILY_API_TOKEN and POSTGRES_PASSWORD
+cp .env.example .env        # set the passwords and secrets
 docker compose up -d --build
-curl -H "Authorization: Bearer $FAMILY_API_TOKEN" localhost:8000/health
+curl -H "Authorization: Bearer $FAMILY_API_TOKEN" localhost:8000/api/health
 ```
 
-The API listens on 127.0.0.1 only. To reach it from phones, put the server on
-a Tailscale network (recommended) or behind an HTTPS reverse proxy.
+The server listens on 127.0.0.1 only. To share the link with family, put an
+HTTPS reverse proxy in front (e.g. Caddy, which gets a certificate
+automatically for your domain), or keep it private on a Tailscale network.
 
 ## Day-to-day commands
 
@@ -41,19 +65,19 @@ python -m app.cli list                   # print what is in the database
 python -m app.cli validate-csv FILE.csv  # check an upcoming-IPO CSV without importing it
 python -m app.cli import KIND FILE.csv   # historical data: ipos, outcomes, subscription, gmp, anchors
 python -m app.cli quality-report         # data quality report (markdown + json)
-uvicorn app.api.main:app --reload        # API on :8000
+uvicorn app.api.main:app --reload        # website + API on :8000
 ```
 
-API (every call except `/livez` needs `Authorization: Bearer <FAMILY_API_TOKEN>`):
+JSON API for scripts (every call except `/livez` needs `Authorization: Bearer <FAMILY_API_TOKEN>`):
 
 | Endpoint | What |
 |---|---|
 | `GET /livez` | liveness, no auth |
-| `GET /health` | last success / failure / error of every job and source |
-| `GET /sources` | adapters, enabled flag, priority, terms note |
-| `GET /ipos?board=SME&status=UPCOMING&status=OPEN` | list with `stale` flag |
-| `GET /ipos/{id}` | detail with per-field provenance and source conflicts |
-| `GET /data-quality` | the data quality report |
+| `GET /api/health` | last success / failure / error of every job and source |
+| `GET /api/sources` | adapters, enabled flag, priority, terms note |
+| `GET /api/ipos?board=SME&status=UPCOMING&status=OPEN` | list with `stale` flag |
+| `GET /api/ipos/{id}` | detail with per-field provenance and source conflicts |
+| `GET /api/data-quality` | the data quality report |
 
 Every response carries the disclaimer.
 
@@ -95,7 +119,7 @@ Exchange and aggregator sources are enabled at the owner's request. Their
 website terms were not reviewed from the development sandbox, which could not
 reach them. If a site's robots.txt disallows a page, the adapter will not fetch
 it. Any source that fails (blocked, layout changed, table built by JavaScript)
-shows as FAILED in `/health` with the reason, and nothing from that run is written.
+shows as FAILED on the Status page and `/api/health` with the reason, and nothing from that run is written.
 
 `html_table` is one generic adapter for any site that publishes IPOs as an
 HTML table. It finds columns by header text (company, open, close, price,
@@ -150,7 +174,7 @@ match with the same board and an open date within 45 days.
 
 Data older than `freshness.ipo_list_stale_after_hours` is flagged `stale`. If a
 source fails, its `JobRun` row records the error, nothing from that run is
-written, and `/health` shows it.
+written, and the Status page shows it.
 
 ## Historical data and GMP
 
@@ -159,4 +183,4 @@ the import order and the leakage rules.
 
 ## Coming in later phases
 
-Retraining and the APK build are documented as they are built (Phases 5 and 6).
+Retraining and deployment are documented as they are built (Phases 5 and 7).

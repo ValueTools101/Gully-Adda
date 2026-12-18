@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}Status{% endblock %}
+{% block content %}
+<h1>Status</h1>
+<section class="panel">
+  <h2>Jobs and sources</h2>
+  {% if jobs %}
+  <div class="scroll"><table>
+    <thead><tr><th>Job</th><th>Source</th><th>Last result</th><th>Last success</th><th>Last failure</th><th>Last error</th></tr></thead>
+    <tbody>{% for j in jobs %}<tr><td>{{ j.job }}</td><td>{{ j.source or '—' }}</td>
+      <td><span class="badge job-{{ (j.last_status or 'none') | lower }}">{{ j.last_status or '—' }}</span></td>
+      <td>{{ j.last_success or '—' }}</td><td>{{ j.last_failure or '—' }}</td><td class="err">{{ (j.last_error or '')[:200] }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No job has run yet.</p>{% endif %}
+</section>
+<section class="panel">
+  <h2>Configured sources</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Source</th><th>Adapter</th><th>On</th><th class="r">Priority</th><th>Page</th><th>Terms note</th></tr></thead>
+    <tbody>{% for s in sources %}<tr><td>{{ s.name }}</td><td>{{ s.adapter }}</td><td>{{ 'yes' if s.enabled else 'no' }}</td><td class="r">{{ s.priority }}</td>
+      <td class="small">{{ s.url or '—' }}</td><td class="small">{{ s.terms }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel">
+  <h2>Model</h2>
+  <p class="muted">No model trained yet. Backtest metrics, the model version and whether it beats the simple baseline will appear here.</p>
+</section>
+<section class="panel">
+  <h2>Training data</h2>
+  {% set a = report.acceptance %}
+  <ul>
+    <li>{{ report.stats.ipos }} IPOs, {{ report.stats.outcomes }} with listing outcomes</li>
+    <li>Years with outcomes: {{ a.years_with_outcomes | join(', ') or 'none' }} ({{ 'meets' if a.meets_min_years else 'does not meet' }} the 3-year target)</li>
+    <li>GMP coverage of listed IPOs: {{ a.gmp_coverage_pct }}%</li>
+  </ul>
+  <p><a href="/data">Full data quality report →</a></p>
+</section>
+{% endblock %}

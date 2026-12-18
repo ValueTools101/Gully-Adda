@@ -5,6 +5,9 @@ from pathlib import Path
 os.environ.setdefault("FAMILY_API_TOKEN", "test-token")
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("CONFIG_PATH", "/nonexistent.yaml")
+os.environ.setdefault("FAMILY_WEB_PASSWORD", "family-test-pw")
+os.environ.setdefault("SESSION_SECRET", "test-session-secret-0123456789")
+os.environ.setdefault("COOKIE_SECURE", "false")   # TestClient talks plain http
 
 import pytest
 from sqlalchemy.orm import sessionmaker

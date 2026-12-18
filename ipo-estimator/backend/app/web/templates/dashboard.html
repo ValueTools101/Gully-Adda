@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% from "_macros.html" import status_badge, board_badge, gain_class, board_filter %}
+{% block title %}IPOs{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>IPOs</h1>{{ board_filter('/', board) }}</div>
+{% set titles = {'OPEN': 'Open now', 'UPCOMING': 'Upcoming', 'CLOSED': 'Closed, awaiting listing', 'LISTED': 'Listed in the last 30 days'} %}
+{% set any = namespace(v=false) %}
+{% for key, cards in groups.items() if cards %}{% set any.v = true %}
+<section>
+  <h2>{{ titles[key] }} <span class="count">{{ cards | length }}</span></h2>
+  <div class="cards">
+  {% for c in cards %}{% set ipo = c.ipo %}
+    <a class="card" href="/ipo/{{ ipo.id }}">
+      <div class="card-head">
+        <h3>{{ ipo.company_name }}</h3>
+        <div>{{ board_badge(ipo.board) }} {{ status_badge(c.status) }}{% if c.stale %} <span class="badge stale" title="No source has confirmed this IPO recently">Stale</span>{% endif %}{% if ipo.is_demo %} <span class="badge demo-b">Demo</span>{% endif %}</div>
+      </div>
+      <dl class="facts">
+        <div><dt>Dates</dt><dd>{{ ipo.open_date | d }} – {{ ipo.close_date | d }}</dd></div>
+        <div><dt>Price</dt><dd>{% if ipo.issue_price %}{{ ipo.issue_price | rs }}{% else %}{{ ipo.price_band_low | band(ipo.price_band_high) }}{% endif %}</dd></div>
+        <div><dt>Lot</dt><dd>{% if ipo.lot_size %}{{ ipo.lot_size | num(0) }} shares{% if c.min_investment %} · {{ c.min_investment | rs(0) }}{% endif %}{% else %}—{% endif %}</dd></div>
+        <div><dt>Size</dt><dd>{{ ipo.issue_size_cr | cr }}</dd></div>
+        {% if key in ('CLOSED', 'LISTED') %}<div><dt>Listing</dt><dd>{{ ipo.listing_date | d }}</dd></div>{% endif %}
+        <div><dt>Subscribed</dt><dd>{% if c.sub %}{{ c.sub.times_subscribed | num }}x <small>{{ c.sub.captured_at | ago }}</small>{% else %}—{% endif %}</dd></div>
+        <div><dt>GMP</dt><dd class="{{ gain_class(c.gmp_pct) }}">{% if c.gmp %}{{ c.gmp.gmp_rs | rs }}{% if c.gmp_pct is not none %} ({{ c.gmp_pct | pct }}){% endif %} <small>{{ c.gmp.source }}, {{ c.gmp.observed_at | ago }}</small>{% else %}—{% endif %}</dd></div>
+        <div class="estimate"><dt>Estimated listing gain</dt><dd class="muted">Not available yet (model not trained)</dd></div>
+      </dl>
+      <div class="card-foot">Last confirmed {{ ipo.last_seen_at | ago }}</div>
+    </a>
+  {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% if not any.v %}
+<p class="empty">No IPOs to show yet. Run a refresh from the sources, or add IPOs on the <a href="/data">Data</a> page. Check the <a href="/status">Status</a> page if sources are failing.</p>
+{% endif %}
+{% endblock %}

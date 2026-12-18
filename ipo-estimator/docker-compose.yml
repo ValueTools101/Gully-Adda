@@ -1,5 +1,5 @@
-# Local or small-VPS deployment. Put the API behind HTTPS (e.g. Caddy) before
-# exposing it to phones over the internet; see README.
+# Local or small-VPS deployment. Put the website behind HTTPS (e.g. Caddy) before
+# sharing the link; see README.
 services:
   db:
     image: postgres:16-alpine
@@ -20,6 +20,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://ipo:${POSTGRES_PASSWORD}@db:5432/ipo
       CONFIG_PATH: /app/config.yaml
+      COOKIE_SECURE: "true"
     volumes:
       - ./backend/config.yaml:/app/config.yaml:ro
       - appdata:/app/data

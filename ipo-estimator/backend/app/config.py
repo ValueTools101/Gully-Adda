@@ -14,7 +14,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///./data/ipo.db"
-    family_api_token: str = ""
+    family_api_token: str = ""          # JSON API (scripts): Authorization: Bearer <token>
+    family_web_password: str = ""       # website login, shared by the family
+    session_secret: str = ""            # signs the website login cookie
+    cookie_secure: bool = True          # set false only for http://localhost development
     anthropic_api_key: str = ""
     claude_model: str = "claude-sonnet-5-5"
     demo_mode: bool = False

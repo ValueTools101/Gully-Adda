@@ -1,0 +1,86 @@
+{% extends "base.html" %}{% from "_macros.html" import status_badge, board_badge, gain_class %}
+{% block title %}{{ ipo.company_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">← IPOs</a></p>
+<div class="pagehead">
+  <h1>{{ ipo.company_name }}</h1>
+  <div>{{ board_badge(ipo.board) }} {{ status_badge(c.status) }}{% if c.stale %} <span class="badge stale">Stale: last confirmed {{ ipo.last_seen_at | ago }}</span>{% endif %}</div>
+</div>
+
+<section class="grid2">
+  <div class="panel">
+    <h2>Key terms</h2>
+    <dl class="kv">
+      <dt>Exchanges</dt><dd>{{ (ipo.exchanges or []) | join(', ') or '—' }}</dd>
+      <dt>Symbol / ISIN</dt><dd>{{ ipo.symbol or '—' }} / {{ ipo.isin or '—' }}</dd>
+      <dt>Sector</dt><dd>{{ ipo.sector or '—' }}</dd>
+      <dt>Price band</dt><dd>{{ ipo.price_band_low | band(ipo.price_band_high) }}</dd>
+      <dt>Final issue price</dt><dd>{{ ipo.issue_price | rs }}</dd>
+      <dt>Lot size</dt><dd>{% if ipo.lot_size %}{{ ipo.lot_size | num(0) }} shares{% if c.min_investment %} (min. {{ c.min_investment | rs(0) }}){% endif %}{% else %}—{% endif %}</dd>
+      <dt>Issue size</dt><dd>{{ ipo.issue_size_cr | cr }}</dd>
+      <dt>Fresh issue / OFS</dt><dd>{{ ipo.fresh_issue_cr | cr }} / {{ ipo.ofs_cr | cr }}</dd>
+      <dt>Open – close</dt><dd>{{ ipo.open_date | d }} – {{ ipo.close_date | d }}</dd>
+      <dt>Allotment</dt><dd>{{ ipo.allotment_date | d }}</dd>
+      <dt>Listing</dt><dd>{{ ipo.listing_date | d }}</dd>
+      <dt>Lead managers</dt><dd>{{ (ipo.lead_managers or []) | join(', ') or '—' }}</dd>
+      <dt>Registrar</dt><dd>{{ ipo.registrar or '—' }}</dd>
+    </dl>
+    {% if conflicts %}<p class="warn">Sources disagree on: {{ conflicts.keys() | join(', ') }}. The value shown comes from the highest-priority source; all values are listed under "Where each number comes from".</p>{% endif %}
+  </div>
+  <div class="panel">
+    <h2>Estimate</h2>
+    <p class="muted">No estimate yet. The model is built in a later phase. Until then this page shows only the data collected so far.</p>
+    {% if outcome %}
+    <h2>Actual listing</h2>
+    <dl class="kv">
+      <dt>Listing open</dt><dd>{{ outcome.listing_open_price | rs }} <span class="{{ gain_class(outcome.listing_gain_pct) }}">({{ outcome.listing_gain_pct | pct }})</span></dd>
+      <dt>Day-1 close</dt><dd>{{ outcome.day1_close_price | rs }} <span class="{{ gain_class(outcome.day1_close_gain_pct) }}">({{ outcome.day1_close_gain_pct | pct }})</span></dd>
+      <dt>Source</dt><dd>{{ outcome.source }}{% if outcome.source_url %} · <a href="{{ outcome.source_url }}" rel="noreferrer noopener" target="_blank">link</a>{% endif %}</dd>
+    </dl>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Subscription</h2>
+  {% if sub_rows %}
+  <div class="scroll"><table>
+    <thead><tr><th>As of</th>{% for c in cats %}<th class="r">{{ c }}</th>{% endfor %}<th>Source</th></tr></thead>
+    <tbody>{% for r in sub_rows %}<tr><td>{{ r.at | dt }}</td>{% for c in cats %}<td class="r">{{ r.vals.get(c) | num }}{% if r.vals.get(c) is not none %}x{% endif %}</td>{% endfor %}<td>{{ r.src }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No subscription data yet.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>Grey market premium</h2>
+  <p class="small muted">Unofficial and noisy. Shown for comparison only.</p>
+  {% if gmps %}
+  <div class="scroll"><table>
+    <thead><tr><th>Seen</th><th class="r">GMP</th><th class="r">%</th><th>Source</th></tr></thead>
+    <tbody>{% for g in gmps %}<tr><td>{{ g.observed_at | dt }}</td><td class="r {{ gain_class(g.gmp_rs) }}">{{ g.gmp_rs | rs }}</td><td class="r">{{ g.gmp_pct | pct }}</td>
+      <td>{% if g.source_url %}<a href="{{ g.source_url }}" rel="noreferrer noopener" target="_blank">{{ g.source }}</a>{% else %}{{ g.source }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No GMP observations.</p>{% endif %}
+</section>
+
+{% if anchors %}
+<section class="panel">
+  <h2>Anchor investors <span class="count">{{ anchor_total | cr }}</span></h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Investor</th><th>Type</th><th class="r">Shares</th><th class="r">Amount</th><th>Date</th></tr></thead>
+    <tbody>{% for a in anchors %}<tr><td>{{ a.investor_name }}</td><td>{{ a.investor_type or '—' }}</td><td class="r">{{ a.shares | num(0) }}</td><td class="r">{{ a.amount_cr | cr }}</td><td>{{ a.allocation_date | d }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <details>
+    <summary><h2>Where each number comes from</h2></summary>
+    <div class="scroll"><table>
+      <thead><tr><th>Field</th><th>Value</th><th>Source</th><th>Fetched</th></tr></thead>
+      <tbody>{% for f in provenance %}<tr class="{{ 'conflict' if f.field in conflicts else '' }}"><td>{{ f.field }}</td><td>{{ f.value if f.value is not string else f.value }}</td>
+        <td>{% if f.source_url %}<a href="{{ f.source_url }}" rel="noreferrer noopener" target="_blank">{{ f.source }}</a>{% else %}{{ f.source }}{% endif %}</td><td>{{ f.fetched_at | dt }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</section>
+{% endblock %}

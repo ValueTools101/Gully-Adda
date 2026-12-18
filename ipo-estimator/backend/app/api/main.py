@@ -1,12 +1,12 @@
-"""REST API. Phase 1 exposes health, sources and the IPO list; later phases add
-fundamentals, subscription, estimates and model health."""
+"""JSON API under /api (token auth, for scripts) and the family website at /
+(password login, see app/web). Both read the same database."""
 from __future__ import annotations
 
 import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -17,7 +17,9 @@ from ..db import get_session
 from ..models import Board, Ipo, IpoStatus, JobRun, JobStatus
 from ..services.merge import compute_status, field_conflicts, today_ist
 
-app = FastAPI(title="IPO Estimator (private)", description=DISCLAIMER, version="0.1.0")
+app = FastAPI(title="IPO Estimator (private)", description=DISCLAIMER, version="0.2.0",
+              docs_url=None, redoc_url=None, openapi_url=None)  # no public API docs
+api = APIRouter(prefix="/api")
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
@@ -43,7 +45,7 @@ def livez() -> dict[str, str]:
     return {"status": "ok"}
 
 
-def _last_runs(session: Session) -> dict[str, dict[str, Any]]:
+def last_runs(session: Session) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     rows = session.execute(
         select(JobRun.job_name, JobRun.source, JobRun.status, func.max(JobRun.finished_at))
@@ -66,12 +68,12 @@ def _last_runs(session: Session) -> dict[str, dict[str, Any]]:
     return out
 
 
-@app.get("/health", dependencies=[Auth])
+@api.get("/health", dependencies=[Auth])
 def health(session: SessionDep) -> dict[str, Any]:
-    return envelope({"jobs": _last_runs(session), "ipo_count": session.scalar(select(func.count(Ipo.id)))})
+    return envelope({"jobs": last_runs(session), "ipo_count": session.scalar(select(func.count(Ipo.id)))})
 
 
-@app.get("/sources", dependencies=[Auth])
+@api.get("/sources", dependencies=[Auth])
 def sources() -> dict[str, Any]:
     load_all()
     cfg = get_app_config()
@@ -80,7 +82,7 @@ def sources() -> dict[str, Any]:
                      for n, c in sorted(REGISTRY.items())])
 
 
-def _is_stale(ipo: Ipo, now: datetime) -> bool:
+def is_stale(ipo: Ipo, now: datetime) -> bool:
     hours = get_app_config().freshness.ipo_list_stale_after_hours
     return ipo.last_seen_at is None or now - ipo.last_seen_at > timedelta(hours=hours)
 
@@ -92,11 +94,11 @@ def ipo_summary(ipo: Ipo, now: datetime) -> dict[str, Any]:
         "price_band_low": ipo.price_band_low, "price_band_high": ipo.price_band_high,
         "issue_price": ipo.issue_price, "lot_size": ipo.lot_size, "issue_size_cr": ipo.issue_size_cr,
         "open_date": ipo.open_date, "close_date": ipo.close_date, "listing_date": ipo.listing_date,
-        "last_seen_at": ipo.last_seen_at, "stale": _is_stale(ipo, now), "is_demo": ipo.is_demo,
+        "last_seen_at": ipo.last_seen_at, "stale": is_stale(ipo, now), "is_demo": ipo.is_demo,
     }
 
 
-@app.get("/ipos", dependencies=[Auth])
+@api.get("/ipos", dependencies=[Auth])
 def list_ipos(
     session: SessionDep,
     board: Board | None = None,
@@ -114,7 +116,7 @@ def list_ipos(
     return envelope(items, count=len(items))
 
 
-@app.get("/ipos/{ipo_id}", dependencies=[Auth])
+@api.get("/ipos/{ipo_id}", dependencies=[Auth])
 def get_ipo(ipo_id: int, session: SessionDep) -> dict[str, Any]:
     ipo = session.get(Ipo, ipo_id)
     if ipo is None or (ipo.is_demo and not get_settings().demo_mode):
@@ -131,7 +133,14 @@ def get_ipo(ipo_id: int, session: SessionDep) -> dict[str, Any]:
     return envelope(detail)
 
 
-@app.get("/data-quality", dependencies=[Auth])
+@api.get("/data-quality", dependencies=[Auth])
 def data_quality(session: SessionDep) -> dict[str, Any]:
     from ..services.quality import build_report
     return envelope(build_report(session))
+
+
+app.include_router(api)
+
+from ..web.routes import install as _install_web  # noqa: E402
+
+_install_web(app)

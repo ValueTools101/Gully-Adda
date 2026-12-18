@@ -1,0 +1,14 @@
+{% macro status_badge(st) -%}
+<span class="badge st-{{ st.value | lower }}">{{ {'OPEN':'Open now','UPCOMING':'Upcoming','CLOSED':'Closed, not listed','LISTED':'Listed','WITHDRAWN':'Withdrawn'}[st.value] }}</span>
+{%- endmacro %}
+{% macro board_badge(b) -%}
+{% if b %}<span class="badge board-{{ b.value | lower }}">{{ 'SME' if b.value == 'SME' else 'Mainboard' }}</span>{% else %}<span class="badge muted">Board ?</span>{% endif %}
+{%- endmacro %}
+{% macro gain_class(v) -%}{% if v is none %}{% elif v > 0 %}up{% elif v < 0 %}down{% endif %}{%- endmacro %}
+{% macro board_filter(path, board) -%}
+<div class="filter" role="group" aria-label="Board">
+  <a href="{{ path }}" {% if not board %}aria-current="true"{% endif %}>All</a>
+  <a href="{{ path }}?board=MAINBOARD" {% if board == 'MAINBOARD' %}aria-current="true"{% endif %}>Mainboard</a>
+  <a href="{{ path }}?board=SME" {% if board == 'SME' %}aria-current="true"{% endif %}>SME</a>
+</div>
+{%- endmacro %}

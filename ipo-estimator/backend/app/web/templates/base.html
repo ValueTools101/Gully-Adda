@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f3a5f">
+<title>{% block title %}IPO Estimator{% endblock %} · private</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<script src="/static/app.js" defer></script>
+</head>
+<body data-generated="{{ now | dt }}">
+<div class="disclaimer" role="note">{{ DISCLAIMER }}</div>
+{% if demo_mode %}<div class="demo">DEMO MODE: some data on this site is made-up demo data and is labelled as such.</div>{% endif %}
+<div class="offline" id="offline" hidden>You're offline. Showing the copy saved {{ now | dt }}. Numbers may be out of date.</div>
+{% if logged_in %}
+<header class="top">
+  <a class="brand" href="/">IPO Estimator</a>
+  <nav>
+    <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>IPOs</a>
+    <a href="/past" {% if request.url.path == '/past' %}aria-current="page"{% endif %}>Past</a>
+    <a href="/status" {% if request.url.path == '/status' %}aria-current="page"{% endif %}>Status</a>
+    <a href="/data" {% if request.url.path.startswith('/data') %}aria-current="page"{% endif %}>Data</a>
+    <form method="post" action="/logout" class="logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Log out</button></form>
+  </nav>
+</header>
+{% endif %}
+<main>{% block content %}{% endblock %}</main>
+<footer>Page generated {{ now | dt }} · every number links to its source on the IPO page · private, not for distribution</footer>
+</body>
+</html>

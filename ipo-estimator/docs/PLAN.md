@@ -6,14 +6,14 @@
 ## Architecture
 
 ```
- phones (Flutter APK, offline cache)
-        |  HTTPS + family token, over Tailscale (recommended) or a TLS reverse proxy
+ browsers / phones (website, installable, offline copy of viewed pages)
+        |  HTTPS, family password (signed cookie); JSON API under /api with a token
         v
- FastAPI (api container) ----- PostgreSQL
+ FastAPI: website + API (web container) ----- PostgreSQL
         ^                         ^
         |                         |
  worker container (APScheduler): discovery, subscription, news, market,
-   re-estimate, post-listing, weekly retrain  -> writes JobRun rows (/health)
+   re-estimate, post-listing, weekly retrain  -> writes JobRun rows (Status page)
         |
  adapters/ (one module per source, robots.txt + rate limit + cache + retry)
  ml/ (features with as-of filtering, baselines, LightGBM, quantile/conformal
@@ -26,7 +26,7 @@ Changes from the suggested architecture, and why:
 |---|---|
 | Scheduler runs in a separate **worker** container (same code), not inside the API process | One scheduler instance; API restarts or multiple API workers never duplicate or kill jobs |
 | Simple **model registry table + files** instead of MLflow | One less service on a small VPS; versioning, metrics and rollback are all we need |
-| **Tailscale** (or WireGuard) recommended for phone-to-backend access | Keeps the backend off the public internet entirely, which suits a private tool better than a public HTTPS endpoint with a token |
+| **Website instead of an Android app** (decided Dec 2026) | One thing to build and deploy; works on any phone or computer; "Add to Home screen" plus an offline copy covers the APK's offline requirement |
 | Python 3.12 in Docker (3.11+ supported) | Best wheel coverage for LightGBM and SHAP |
 | Long-format subscription snapshots (one row per category per time) | New categories (sNII, bNII, shareholder) need no migration |
 
@@ -54,7 +54,7 @@ Decisions (Dec 2026): you chose to enable NSE, BSE and the aggregators. Their
 terms could not be read from the development sandbox (hosts blocked; a
 network change was declined), so the adapters are built to be safe when
 wrong: robots.txt enforced, 10-20 s between requests to a site, header-matched
-parsing, and loud failure in `/health` on any mismatch.
+parsing, and loud failure on the Status page on any mismatch.
 
 ## Phases
 
@@ -63,7 +63,7 @@ parsing, and loud failure in `/health` on any mismatch.
 3. RHP extraction with Claude (page refs, confidence flags), peer valuation, quality score, news + sentiment, market context.
 4. Live subscription tracking, worker + scheduler, re-estimate triggers.
 5. Features (as-of), baselines, LightGBM + regularised linear, quantile/conformal intervals, walk-forward backtest, SHAP, registry and rollback.
-6. API completion and Flutter app (5 screens, offline cache, disclaimer on every screen), APK via GitHub Actions.
+6. Website: dashboard, IPO detail, past IPOs, status, data upload; login, offline, disclaimer on every page. **Base done early (Dec 2026)**; charts and estimate views are added as Phases 3-5 produce data.
 7. Notifications, hardening, README, final report.
 
 ## Risks (read these)
@@ -98,9 +98,8 @@ parsing, and loud failure in `/health` on any mismatch.
 
 **Technical**
 
-8. *APK build.* This sandbox has no Flutter or Android SDK, and Google's Android
-   download hosts are not reachable from it. Plan: a GitHub Actions workflow
-   builds the APK as a downloadable artifact, plus instructions to build locally.
+8. *Hosting.* The site needs an always-on server to be reachable by link; a
+   Claude session is temporary and cannot host it. See below.
 9. *RHP extraction.* RHPs run to hundreds of pages; extraction is done per
    section with page references, and anything below a confidence threshold is
    flagged, not shown as fact. This costs Claude API usage per IPO.
@@ -109,14 +108,11 @@ parsing, and loud failure in `/health` on any mismatch.
 
 ## Hosting and private access (decided Dec 2026)
 
-The backend has to run all the time (scheduler, live subscription), so it
-cannot live in a Claude session, which is temporary. Plan for Phases 6-7:
+The site has to run all the time (scheduler, live subscription), so it cannot
+live in a Claude session. Plan for Phase 7:
 
-* **Backend:** the Docker Compose stack on a small always-on Linux server (any
-  ~1 vCPU / 1-2 GB VPS, or a free-tier cloud VM). Reachable only over HTTPS
-  with the family token, or privately over Tailscale.
-* **APK download:** built by GitHub Actions on every release and downloadable
-  from a private link (GitHub release asset, or a private claude.ai page with
-  the file). Sideloading instructions in the README.
-* **Private testing link:** a web build of the same Flutter app, published as a
-  private page you can share with family, talking to the same backend.
+* **Server:** the Docker Compose stack on a small always-on Linux server (any
+  ~1 vCPU / 1-2 GB VPS, or a free-tier cloud VM).
+* **Private link:** HTTPS via Caddy on a domain or subdomain you own, behind
+  the family password and with search engines blocked. Alternatively keep it
+  completely private on Tailscale.
