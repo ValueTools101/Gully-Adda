@@ -109,6 +109,13 @@ def test_csv_row_errors_mark_partial(session, config):
     assert session.scalar(select(func.count(Ipo.id))) == 1
 
 
+def test_summary_survives_several_failures(session, config):
+    b1, b2 = Broken(SourceConfig(), None, name="b1"), Broken(SourceConfig(), None, name="b2")
+    run = run_discovery(session, config, adapters=[b1, *adapters(), b2], now=NOW, today=TODAY)
+    assert run.details["sources"] == {"b1": "FAILED", "nse": "SUCCESS", "manual_csv": "SUCCESS", "b2": "FAILED"}
+    assert run.status == JobStatus.PARTIAL
+
+
 def test_no_sources_enabled_is_a_failure(session, config):
     run = run_discovery(session, config, adapters=[], now=NOW, today=TODAY)
     assert run.status == JobStatus.FAILED and "no ipo_listing sources" in run.error

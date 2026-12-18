@@ -41,24 +41,25 @@ features. Phase 5 adds tests that fail if any feature reads data after `as_of`.
 
 | Need | Plan | Status |
 |---|---|---|
-| Upcoming IPO list | Manual CSV (always on, highest priority); NSE adapter (off by default) | Phase 1, done |
-| BSE list | Adapter, same pattern as NSE | Needs your terms decision |
+| Upcoming IPO list | Manual CSV (priority 100); NSE; BSE + aggregators via generic HTML table adapter | Done (Phases 1-2); live URLs unverified |
+| Live GMP | GMP column of aggregator tables, stored as timestamped observations before listing day only | Done (Phase 2); unverified live |
 | RHP / DRHP | SEBI offer-document pages and exchange links to the PDF | Phase 3 |
 | Subscription (live) | Exchange bid-details pages | Phase 4, needs your terms decision |
 | Historical subscription and outcomes | Exchange archives where permitted, otherwise CSV import | Phase 2 |
-| GMP (history and live) | **CSV import only** unless you name a source whose terms allow automated use | Phase 2 |
+| GMP history | CSV import | Done (Phase 2) |
 | News | Publisher RSS feeds (headline, source, time, URL only) | Phase 3 |
 | Market context | Index and VIX history from a permitted source or CSV | Phase 3 |
 
-Aggregators (Chittorgarh, Investorgain, IPO Central, Moneycontrol): I will not
-write scrapers for these unless you confirm their terms allow it. I could not
-read their terms from this sandbox (the hosts are blocked), so this is your
-call, not something I can verify.
+Decisions (Dec 2026): you chose to enable NSE, BSE and the aggregators. Their
+terms could not be read from the development sandbox (hosts blocked; a
+network change was declined), so the adapters are built to be safe when
+wrong: robots.txt enforced, 10-20 s between requests to a site, header-matched
+parsing, and loud failure in `/health` on any mismatch.
 
 ## Phases
 
 1. Setup, schema, adapter framework, IPO discovery. **Done.**
-2. Historical pipeline, CSV importers (IPOs, outcomes, subscription by day, GMP), data quality report.
+2. Historical pipeline, CSV importers (IPOs, outcomes, subscription by day, GMP), data quality report. **Done.**
 3. RHP extraction with Claude (page refs, confidence flags), peer valuation, quality score, news + sentiment, market context.
 4. Live subscription tracking, worker + scheduler, re-estimate triggers.
 5. Features (as-of), baselines, LightGBM + regularised linear, quantile/conformal intervals, walk-forward backtest, SHAP, registry and rollback.
@@ -105,3 +106,17 @@ call, not something I can verify.
    flagged, not shown as fact. This costs Claude API usage per IPO.
 10. *Docker.* No Docker daemon in this sandbox: the compose file validates,
     but the image build has not been run here.
+
+## Hosting and private access (decided Dec 2026)
+
+The backend has to run all the time (scheduler, live subscription), so it
+cannot live in a Claude session, which is temporary. Plan for Phases 6-7:
+
+* **Backend:** the Docker Compose stack on a small always-on Linux server (any
+  ~1 vCPU / 1-2 GB VPS, or a free-tier cloud VM). Reachable only over HTTPS
+  with the family token, or privately over Tailscale.
+* **APK download:** built by GitHub Actions on every release and downloadable
+  from a private link (GitHub release asset, or a private claude.ai page with
+  the file). Sideloading instructions in the README.
+* **Private testing link:** a web build of the same Flutter app, published as a
+  private page you can share with family, talking to the same backend.

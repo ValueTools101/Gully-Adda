@@ -33,6 +33,9 @@ class HttpConfig(BaseModel):
 
 
 class SourceConfig(BaseModel):
+    # Which adapter class to use. Defaults to the source's own name; set it to
+    # reuse a generic adapter (e.g. html_table) for several sites.
+    adapter: str | None = None
     enabled: bool = False
     priority: int = 50
     min_interval_seconds: float | None = None

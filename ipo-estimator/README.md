@@ -7,7 +7,7 @@ Tracks upcoming Indian mainboard and SME IPOs and, in later phases, estimates
 listing gain with prediction intervals. See [docs/PLAN.md](docs/PLAN.md) for
 architecture, phases and risks.
 
-Current state: **Phase 1** (schema, adapter framework, IPO discovery, read-only API).
+Current state: **Phase 2** (schema, sources, IPO discovery, historical CSV import, data quality report, read-only API).
 
 ## Setup (local, SQLite)
 
@@ -38,7 +38,9 @@ a Tailscale network (recommended) or behind an HTTPS reverse proxy.
 ```bash
 python -m app.cli discover               # refresh IPO list from enabled sources
 python -m app.cli list                   # print what is in the database
-python -m app.cli validate-csv FILE.csv  # check a CSV without importing it
+python -m app.cli validate-csv FILE.csv  # check an upcoming-IPO CSV without importing it
+python -m app.cli import KIND FILE.csv   # historical data: ipos, outcomes, subscription, gmp, anchors
+python -m app.cli quality-report         # data quality report (markdown + json)
 uvicorn app.api.main:app --reload        # API on :8000
 ```
 
@@ -51,6 +53,7 @@ API (every call except `/livez` needs `Authorization: Bearer <FAMILY_API_TOKEN>`
 | `GET /sources` | adapters, enabled flag, priority, terms note |
 | `GET /ipos?board=SME&status=UPCOMING&status=OPEN` | list with `stale` flag |
 | `GET /ipos/{id}` | detail with per-field provenance and source conflicts |
+| `GET /data-quality` | the data quality report |
 
 Every response carries the disclaimer.
 
@@ -79,10 +82,34 @@ the conflict.
 
 ## Data sources and terms
 
-| Source | Default | Notes |
-|---|---|---|
-| `manual_csv` | on | your own data |
-| `nse` | **off** | Review NSE website terms before enabling. Its response shape in the test fixture has not been checked against the live site yet. |
+| Source | Default | Adapter | Notes |
+|---|---|---|---|
+| `manual_csv` | on | manual_csv | your own data, priority 100 |
+| `nse` | on | nse | exchange JSON; fixture shape not yet checked against the live site |
+| `bse` | on | html_table | URL unverified |
+| `chittorgarh` | on | html_table | aggregator, priority 50; URL unverified |
+| `investorgain` | on | html_table | aggregator with GMP column, priority 40; URL unverified |
+| `ipocentral`, `moneycontrol` | off | html_table | set `options.url`, then enable |
+
+Exchange and aggregator sources are enabled at the owner's request. Their
+website terms were not reviewed from the development sandbox, which could not
+reach them. If a site's robots.txt disallows a page, the adapter will not fetch
+it. Any source that fails (blocked, layout changed, table built by JavaScript)
+shows as FAILED in `/health` with the reason, and nothing from that run is written.
+
+`html_table` is one generic adapter for any site that publishes IPOs as an
+HTML table. It finds columns by header text (company, open, close, price,
+lot, size in crore, GMP, listing), so it survives small layout changes. Adding
+another such site needs only a block in `config.yaml`:
+
+```yaml
+  newsite:
+    adapter: html_table
+    enabled: true
+    priority: 45
+    min_interval_seconds: 20
+    options: {url: "https://...", exchanges: [NSE]}   # board: SME to force a board
+```
 
 Every fetch goes through `PoliteHttpClient`: robots.txt is checked first,
 requests to one host are spaced (`min_interval_seconds`), responses are cached,
@@ -125,7 +152,11 @@ Data older than `freshness.ipo_list_stale_after_hours` is flagged `stale`. If a
 source fails, its `JobRun` row records the error, nothing from that run is
 written, and `/health` shows it.
 
+## Historical data and GMP
+
+See [docs/DATA_IMPORT.md](docs/DATA_IMPORT.md) for every template, column,
+the import order and the leakage rules.
+
 ## Coming in later phases
 
-Historical GMP CSV import, retraining and the APK build are documented as
-they are built (Phases 2, 5 and 6).
+Retraining and the APK build are documented as they are built (Phases 5 and 6).

@@ -15,14 +15,56 @@ sources:
     priority: 100          # what you type in yourself overrides everything
     options:
       path: ./data/manual_upcoming_ipos.csv
+  # Priorities for the historical CSV importers (they are not listing sources).
+  history_csv:  {enabled: false, priority: 90}
+  outcomes_csv: {enabled: false, priority: 90}
+
+  # Exchanges. Enabled at your request; robots.txt and rate limits still apply,
+  # and any failure shows in /health instead of returning stale numbers.
   nse:
-    # OFF by default. Review NSE's website terms of use before enabling
-    # (see README, "Data sources and terms"). The adapter honours robots.txt
-    # and rate limits regardless.
-    enabled: false
+    enabled: true
     priority: 80
     min_interval_seconds: 10
     cache_ttl_seconds: 1800
+  bse:
+    adapter: html_table
+    enabled: true
+    priority: 80
+    min_interval_seconds: 10
+    options:
+      # UNVERIFIED URL (sandbox could not reach bseindia.com). Check in a browser.
+      url: "https://www.bseindia.com/markets/PublicIssues/IPOIssues_new.aspx?id=1&Type=p"
+      exchanges: [BSE]
+
+  # Aggregators (enabled at your request). Lower priority than exchanges.
+  # URLs are UNVERIFIED from the sandbox; GMP columns are stored as timestamped
+  # observations, only before listing day.
+  chittorgarh:
+    adapter: html_table
+    enabled: true
+    priority: 50
+    min_interval_seconds: 20
+    options:
+      url: "https://www.chittorgarh.com/report/ipo-in-india-list-main-board-sme/82/"
+  investorgain:
+    adapter: html_table
+    enabled: true
+    priority: 40
+    min_interval_seconds: 20
+    options:
+      url: "https://www.investorgain.com/report/live-ipo-gmp/331/"
+  ipocentral:
+    adapter: html_table
+    enabled: false          # set options.url to the page with the IPO/GMP table, then enable
+    priority: 40
+    min_interval_seconds: 20
+    options: {url: ""}
+  moneycontrol:
+    adapter: html_table
+    enabled: false          # set options.url to the page with the IPO table, then enable
+    priority: 45
+    min_interval_seconds: 20
+    options: {url: ""}
 
 freshness:
   # IPO data older than this (per source) is shown as stale in the app.

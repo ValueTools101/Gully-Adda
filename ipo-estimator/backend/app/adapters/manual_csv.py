@@ -143,8 +143,8 @@ class ManualCsvAdapter(IpoListingAdapter):
     name = "manual_csv"
     terms_note = "Data you enter yourself."
 
-    def __init__(self, cfg, http) -> None:
-        super().__init__(cfg, http)
+    def __init__(self, cfg, http, name=None) -> None:
+        super().__init__(cfg, http, name)
         self.last_errors: list[RowError] = []
 
     def fetch_raw(self) -> str:

@@ -13,7 +13,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..adapters.base import IPO_FIELDS, IpoRecord
-from ..models import Board, Ipo, IpoFieldSource, IpoSourceRef, IpoStatus
+from ..models import Board, GmpObservation, Ipo, IpoFieldSource, IpoSourceRef, IpoStatus
 from .normalize import normalize_company_name
 
 log = logging.getLogger(__name__)
@@ -132,7 +132,27 @@ def upsert_record(session: Session, rec: IpoRecord, priority: Callable[[str], in
         ipo.status_override = IpoStatus.WITHDRAWN
 
     recompute_canonical(ipo, priority, today)
+    if rec.gmp_rs is not None or rec.gmp_pct is not None:
+        record_gmp(session, ipo, rec)
     return ipo, created
+
+
+def record_gmp(session: Session, ipo: Ipo, rec: IpoRecord) -> GmpObservation | None:
+    """Append a GMP observation stamped with the fetch time. Ignored once the
+    IPO has listed: a 'GMP' seen on or after listing day is not a pre-listing
+    signal and must never reach the training data."""
+    seen_on = rec.fetched_at.astimezone(IST).date()
+    if ipo.listing_date and seen_on >= ipo.listing_date:
+        return None
+    existing = session.scalar(select(GmpObservation).where(
+        GmpObservation.ipo_id == ipo.id, GmpObservation.observed_at == rec.fetched_at,
+        GmpObservation.source == rec.source))
+    if existing:
+        return existing
+    obs = GmpObservation(ipo_id=ipo.id, observed_at=rec.fetched_at, gmp_rs=rec.gmp_rs,
+                         gmp_pct=rec.gmp_pct, source=rec.source, source_url=rec.source_url)
+    session.add(obs)
+    return obs
 
 
 def field_conflicts(ipo: Ipo) -> dict[str, list[dict[str, Any]]]:

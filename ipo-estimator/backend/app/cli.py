@@ -51,6 +51,35 @@ def cmd_list(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import(args: argparse.Namespace) -> int:
+    from .db import session_factory
+    from .importers import import_csv
+    text = Path(args.path).read_text(encoding="utf-8")
+    with session_factory()() as s:
+        res = import_csv(s, args.kind, text, get_app_config(), strict=args.strict)
+    print(f"{args.kind}: {res.rows_read} rows read, {res.imported} new, {res.updated} updated, "
+          f"{len(res.errors)} problems, {'committed' if res.committed else 'NOTHING IMPORTED'}")
+    for e in res.errors[:100]:
+        print(f"  row {e['row']} [{e['column'] or '-'}]: {e['error']}")
+    if len(res.errors) > 100:
+        print(f"  ... {len(res.errors) - 100} more (see job_runs.details)")
+    return 0 if res.committed and not res.errors else 1
+
+
+def cmd_quality(args: argparse.Namespace) -> int:
+    from .db import session_factory
+    from .services.quality import build_report, to_markdown
+    with session_factory()() as s:
+        report = build_report(s)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "quality_report.json").write_text(json.dumps(report, indent=2, default=str))
+    (out / "quality_report.md").write_text(to_markdown(report))
+    print(to_markdown(report))
+    print(f"written to {out}/quality_report.md and .json")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=get_settings().log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     p = argparse.ArgumentParser(prog="ipo")
@@ -60,6 +89,15 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("path")
     v.set_defaults(fn=cmd_validate_csv)
     sub.add_parser("list", help="print IPOs in the database").set_defaults(fn=cmd_list)
+    from .importers import KINDS
+    im = sub.add_parser("import", help="import a historical CSV (ipos first, then the rest)")
+    im.add_argument("kind", choices=KINDS)
+    im.add_argument("path")
+    im.add_argument("--strict", action="store_true", help="reject the whole file if any row is bad")
+    im.set_defaults(fn=cmd_import)
+    q = sub.add_parser("quality-report", help="write the data quality report")
+    q.add_argument("--out", default="./data/reports")
+    q.set_defaults(fn=cmd_quality)
     args = p.parse_args(argv)
     return args.fn(args)
 

@@ -129,3 +129,9 @@ def get_ipo(ipo_id: int, session: SessionDep) -> dict[str, Any]:
         "conflicts": field_conflicts(ipo),
     }
     return envelope(detail)
+
+
+@app.get("/data-quality", dependencies=[Auth])
+def data_quality(session: SessionDep) -> dict[str, Any]:
+    from ..services.quality import build_report
+    return envelope(build_report(session))

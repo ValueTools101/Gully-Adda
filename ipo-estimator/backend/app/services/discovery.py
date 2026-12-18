@@ -39,6 +39,7 @@ def run_discovery(
     session.commit()
 
     failures = 0
+    summary: dict[str, str] = {}   # kept outside the session: per-source rollbacks must not erase it
     for adapter in adapters:
         run = JobRun(job_name=JOB_NAME, source=adapter.name, started_at=datetime.now(timezone.utc))
         session.add(run)
@@ -64,12 +65,13 @@ def run_discovery(
         run.finished_at = datetime.now(timezone.utc)
         session.add(run)
         session.commit()
-        parent.details = {**(parent.details or {}), "sources": {**parent.details["sources"], adapter.name: run.status.value}}
+        summary[adapter.name] = run.status.value
 
     # Dates move on even when no source reports anything new.
     for ipo in session.scalars(select(Ipo)).all():
         ipo.status = compute_status(ipo, today)
 
+    parent.details = {"sources": summary}
     parent.items_seen = len(adapters)
     parent.finished_at = datetime.now(timezone.utc)
     if not adapters:

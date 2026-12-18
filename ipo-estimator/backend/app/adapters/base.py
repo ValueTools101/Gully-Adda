@@ -60,6 +60,10 @@ class IpoRecord(BaseModel):
     lead_managers: list[str] | None = None
     registrar: str | None = None
     reported_status: IpoStatus | None = None   # only WITHDRAWN is acted on
+    # Grey market premium shown alongside the listing, if the source shows one.
+    # Stored as a timestamped GmpObservation, never as an IPO field.
+    gmp_rs: float | None = None
+    gmp_pct: float | None = None
 
     raw: dict[str, Any] = Field(default_factory=dict, exclude=True)
 
@@ -84,9 +88,11 @@ class SourceAdapter(ABC):
     #: Short note on the terms under which this source is used. Shown in /sources.
     terms_note: ClassVar[str] = ""
 
-    def __init__(self, cfg: SourceConfig, http: PoliteHttpClient | None) -> None:
+    def __init__(self, cfg: SourceConfig, http: PoliteHttpClient | None, name: str | None = None) -> None:
         self.cfg = cfg
         self.http = http
+        if name:
+            self.name = name  # type: ignore[misc]  # one generic class serving several sources
 
 
 class IpoListingAdapter(SourceAdapter):
@@ -118,8 +124,12 @@ def enabled_adapters(config: AppConfig, kind: str, http: PoliteHttpClient | None
     load_all()  # import adapter modules so @register has run
 
     out = []
-    for name, cls in REGISTRY.items():
-        scfg = config.source(name)
-        if cls.kind == kind and scfg.enabled:
-            out.append(cls(scfg, http))
+    for name, scfg in config.sources.items():
+        if not scfg.enabled:
+            continue
+        cls = REGISTRY.get(scfg.adapter or name)
+        if cls is None:
+            raise ValueError(f"source {name!r}: unknown adapter {scfg.adapter or name!r}")
+        if cls.kind == kind:
+            out.append(cls(scfg, http, name=name))
     return out

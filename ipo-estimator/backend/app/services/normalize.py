@@ -34,6 +34,42 @@ def parse_date(value: object) -> date | None:
     return None
 
 
+def parse_date_near(value: object, ref: date) -> date | None:
+    """Like parse_date, but also reads dates without a year ('22-Dec', 'Dec 22')
+    by choosing the year that puts the date closest to `ref`."""
+    d = parse_date(value)
+    if d is not None or value is None:
+        return d
+    s = re.sub(r"\s+", " ", str(value).strip().rstrip(","))
+    for fmt in ("%d-%b", "%d %b", "%b %d", "%d-%B", "%d %B", "%B %d"):
+        try:
+            md = datetime.strptime(f"2000 {s}", f"%Y {fmt}")
+        except ValueError:
+            continue
+        cands = []
+        for y in (ref.year - 1, ref.year, ref.year + 1):
+            try:
+                cands.append(date(y, md.month, md.day))
+            except ValueError:
+                pass
+        return min(cands, key=lambda c: abs((c - ref).days)) if cands else None
+    return None
+
+
+def parse_gmp(value: object) -> tuple[float | None, float | None]:
+    """'₹45 (12.50%)' -> (45.0, 12.5); '45' -> (45.0, None); '--' -> (None, None).
+    Negative premiums ('-12', '₹-12') are kept."""
+    if value is None:
+        return None, None
+    s = str(value).replace(",", "").strip()
+    pct_m = re.search(r"(-?\d+(?:\.\d+)?)\s*%", s)
+    pct = float(pct_m.group(1)) if pct_m else None
+    rest = s[: pct_m.start()] if pct_m else s
+    rs_m = re.search(r"(-?\d+(?:\.\d+)?)", rest.replace("₹", " ").replace("Rs.", " "))
+    rs = float(rs_m.group(1)) if rs_m else None
+    return rs, pct
+
+
 def parse_number(value: object) -> float | None:
     if value is None:
         return None

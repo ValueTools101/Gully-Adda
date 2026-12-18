@@ -3,4 +3,4 @@ from .base import REGISTRY, IpoListingAdapter, IpoRecord, SourceAdapter, enabled
 
 def load_all() -> None:
     """Import every adapter module so @register runs."""
-    from . import manual_csv, nse  # noqa: F401
+    from . import html_table, manual_csv, nse  # noqa: F401
