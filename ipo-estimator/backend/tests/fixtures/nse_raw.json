@@ -1,0 +1,24 @@
+{
+  "upcoming": {
+    "url": "https://www.nseindia.com/api/all-upcoming-issues?category=ipo",
+    "data": [
+      {"symbol": "FXALPHA", "companyName": "Fixture Alpha Engineering Limited", "series": "EQ",
+       "issueStartDate": "22-Dec-2026", "issueEndDate": "24-Dec-2026", "status": "Forthcoming",
+       "issueSize": "12500000", "issuePrice": "Rs.240 to Rs.252", "lotSize": "59"},
+      {"symbol": "FXBETA", "companyName": "Fixture Beta Foods Ltd", "series": "SME",
+       "issueStartDate": "23-Dec-2026", "issueEndDate": "26-Dec-2026", "status": "Forthcoming",
+       "issueSize": "2000000", "issuePrice": "Rs.95", "lotSize": "1200"},
+      {"symbol": "FXGONE", "companyName": "Fixture Withdrawn Retail Limited", "series": "EQ",
+       "issueStartDate": "-", "issueEndDate": "-", "status": "Withdrawn", "issuePrice": ""}
+    ]
+  },
+  "current": {
+    "url": "https://www.nseindia.com/api/ipo-current-issue",
+    "data": [
+      {"symbol": "FXGAMMA", "companyName": "Fixture Gamma Fintech Limited", "series": "EQ",
+       "issueStartDate": "16-Dec-2026", "issueEndDate": "18-Dec-2026", "status": "Active",
+       "issueSize": "30000000", "issuePrice": "Rs.410 to Rs.432", "noOfTime": "3.21"},
+      {"symbol": "", "companyName": "", "series": "EQ"}
+    ]
+  }
+}

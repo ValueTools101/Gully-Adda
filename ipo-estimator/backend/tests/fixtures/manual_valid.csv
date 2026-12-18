@@ -1,0 +1,3 @@
+company_name,board,exchanges,symbol,isin,sector,price_band_low,price_band_high,issue_price,issue_size_cr,fresh_issue_cr,ofs_cr,lot_size,open_date,close_date,allotment_date,listing_date,lead_managers,registrar,status,source_url
+Fixture Alpha Engineering Ltd.,MAINBOARD,NSE;BSE,FXALPHA,,Capital Goods,240,252,,315,200,115,59,2026-12-22,2026-12-24,2026-12-26,2026-12-30,Fixture Capital; Example Securities,Fixture Registrar Pvt Ltd,,https://example.invalid/rhp-alpha
+Fixture Delta Logistics Limited,SME,NSE,,,Logistics,,,,,,,,2027-01-05,2027-01-07,,,,,,

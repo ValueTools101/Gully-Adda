@@ -1,0 +1,11 @@
+company_name,board,price_band_low,price_band_high,lot_size,open_date,close_date,listing_date,isin,status,fresh_issue_cr,ofs_cr,issue_size_cr
+Bad Board Co,BIGBOARD,10,12,100,2027-01-01,2027-01-03,2027-01-08,,,,,
+Bad Band Co,SME,15,12,100,2027-01-01,2027-01-03,2027-01-08,,,,,
+Bad Dates Co,SME,10,12,100,2027-01-05,2027-01-03,,,,,,
+Bad Date Format Co,SME,10,12,100,05/13/2027,,,,,,,
+Bad Lot Co,SME,10,12,12.5,,,,,,,,
+Bad Isin Co,SME,10,12,100,,,,US1234567890,,,,
+Bad Status Co,SME,10,12,100,,,,,OPEN,,,
+Bad Sum Co,MAINBOARD,10,12,100,,,,,,100,50,400
+,SME,10,12,100,,,,,,,,
+Good Co,SME,10,12,100,2027-01-01,2027-01-03,2027-01-08,,,,,

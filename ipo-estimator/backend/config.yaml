@@ -1,0 +1,32 @@
+# Source toggles, schedules and thresholds. Secrets go in .env, not here.
+http:
+  user_agent: "IPOEstimator-private/0.1 (personal family use; low-frequency)"
+  timeout_seconds: 20
+  max_retries: 4
+  backoff_base_seconds: 2.0
+  default_min_interval_seconds: 5.0   # politeness gap between requests to one host
+  cache_dir: ./data/http_cache
+  respect_robots_txt: true
+
+sources:
+  # priority: higher wins when two sources disagree on a field.
+  manual_csv:
+    enabled: true
+    priority: 100          # what you type in yourself overrides everything
+    options:
+      path: ./data/manual_upcoming_ipos.csv
+  nse:
+    # OFF by default. Review NSE's website terms of use before enabling
+    # (see README, "Data sources and terms"). The adapter honours robots.txt
+    # and rate limits regardless.
+    enabled: false
+    priority: 80
+    min_interval_seconds: 10
+    cache_ttl_seconds: 1800
+
+freshness:
+  # IPO data older than this (per source) is shown as stale in the app.
+  ipo_list_stale_after_hours: 12
+
+schedules:            # used from Phase 4 (scheduler)
+  ipo_list_refresh_hours: 4

@@ -1,0 +1,36 @@
+# Local or small-VPS deployment. Put the API behind HTTPS (e.g. Caddy) before
+# exposing it to phones over the internet; see README.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ipo
+      POSTGRES_USER: ipo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ipo -d ipo"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://ipo:${POSTGRES_PASSWORD}@db:5432/ipo
+      CONFIG_PATH: /app/config.yaml
+    volumes:
+      - ./backend/config.yaml:/app/config.yaml:ro
+      - appdata:/app/data
+    ports: ["127.0.0.1:8000:8000"]   # localhost only; expose via a TLS reverse proxy
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/livez')"]
+      interval: 30s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  appdata:
