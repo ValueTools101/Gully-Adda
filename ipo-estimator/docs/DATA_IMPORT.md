@@ -108,3 +108,62 @@ Outlier thresholds (in `app/services/quality.py`): listing gain above 200% or
 below -60%; SME gain above the 90% opening cap (this cap is believed but not
 yet verified); subscription above 1,500x; GMP above 150% or below -50%; price
 band spread above 20%; issue price outside the band; fresh + OFS not adding up.
+
+
+## Financials and key facts (`ipo_metrics.csv`)
+
+`python -m app.cli import metrics file.csv`
+
+One row is one fact as one source reported it. Several sources may report the same metric and period;
+all are kept and shown side by side, and rows that differ by more than 1% are highlighted.
+Re-importing the same company + metric + period + source updates the row instead of duplicating it.
+
+| Column | Required | Notes |
+|---|---|---|
+| company_name, board | yes | must match an IPO already loaded (symbol or isin also work) |
+| metric | yes | one of the keys below |
+| period | no | `FY2026`, `H1FY2027`, `Q2FY2027`, `9MFY2026`, `AS_OF_2026-09-30`, or blank if the source does not say |
+| value | for number metrics | plain number in the unit listed (crore, %, x, ₹) |
+| text | for text metrics | short summary in your own words; never paste article text |
+| source_name | yes | who reported it, e.g. `RHP p.212` or the site name |
+| source_url | no | link to check it |
+| observed_at | no | when you read it (IST); blank means import time |
+| note | no | caveats, e.g. "period not stated" |
+
+| metric | Shown as | Unit |
+|---|---|---|
+| `revenue_cr` | Revenue from operations | cr |
+| `total_income_cr` | Total income | cr |
+| `ebitda_cr` | EBITDA | cr |
+| `pat_cr` | Profit after tax | cr |
+| `eps` | EPS | rs |
+| `net_worth_cr` | Net worth | cr |
+| `total_assets_cr` | Total assets | cr |
+| `total_debt_cr` | Total debt | cr |
+| `aum_cr` | Assets under management | cr |
+| `nav_per_unit` | NAV per unit | rs |
+| `distribution_per_unit` | Distribution per unit | rs |
+| `revenue_growth_pct` | Revenue growth | pct |
+| `pat_growth_pct` | Profit growth | pct |
+| `ebitda_margin_pct` | EBITDA margin | pct |
+| `pat_margin_pct` | PAT margin | pct |
+| `roe_pct` | Return on equity | pct |
+| `roce_pct` | Return on capital employed | pct |
+| `ronw_pct` | Return on net worth | pct |
+| `debt_equity` | Debt / equity | x |
+| `pe_ratio` | P/E at issue price | x |
+| `market_cap_cr` | Market cap at issue price | cr |
+| `valuation_cr` | Reported valuation | cr |
+| `promoter_holding_pre_pct` | Promoter holding before issue | pct |
+| `promoter_holding_post_pct` | Promoter holding after issue | pct |
+| `top_customer_share_pct` | Revenue from largest customers | pct |
+| `govt_revenue_share_pct` | Revenue from government | pct |
+| `employees` | Employees | num |
+| `business` | Business | text |
+| `use_of_proceeds` | Use of proceeds | text |
+| `terms_status` | Issue terms status | text |
+| `risk_note` | Risk noted by a source | text |
+| `other` | Other | text |
+
+These are as reported and not checked against the prospectus. Phase 3 adds automatic extraction from the RHP
+with page references; RHP values should get the source name `RHP` so they can be preferred.

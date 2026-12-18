@@ -7,6 +7,7 @@ Kinds (templates in backend/templates/, columns documented in docs/DATA_IMPORT.m
     subscription  subscription by category at a time -> subscription_snapshots
     gmp           grey market premium observations   -> gmp_observations
     anchors       anchor investor allocations         -> anchor_investors
+    metrics       financials, ratios and short facts  -> ipo_metrics
 
 Rules:
 * Import `ipos` first. Other files are matched to an existing IPO by ISIN,
@@ -37,14 +38,14 @@ from sqlalchemy.orm import Session
 from .adapters.manual_csv import parse_manual_csv
 from .config import AppConfig
 from .models import (
-    AnchorInvestor, Board, GmpObservation, Ipo, IpoFieldSource, JobRun, JobStatus,
+    IpoMetric, AnchorInvestor, Board, GmpObservation, Ipo, IpoFieldSource, JobRun, JobStatus,
     ListingOutcome, SubscriptionSnapshot,
 )
 from .services.merge import NAME_MATCH_RATIO, recompute_canonical, today_ist, upsert_record
 from .services.normalize import normalize_company_name, parse_date, parse_isin, parse_number
 
 IST = ZoneInfo("Asia/Kolkata")
-KINDS = ("ipos", "outcomes", "subscription", "gmp", "anchors")
+KINDS = ("ipos", "outcomes", "subscription", "gmp", "anchors", "metrics")
 KEY_COLS = ["company_name", "board", "symbol", "isin"]
 
 SUB_CATEGORIES = {  # CSV column -> stored category
@@ -59,12 +60,51 @@ COLUMNS: dict[str, list[str]] = {
     "gmp": KEY_COLS + ["observed_at", "gmp_rs", "gmp_pct", "source_name", "source_url"],
     "anchors": KEY_COLS + ["allocation_date", "investor_name", "investor_type", "shares", "amount_cr",
                            "source_url"],
+    "metrics": KEY_COLS + ["metric", "period", "value", "text", "source_name", "source_url", "observed_at", "note"],
 }
+
+# metric -> (label shown in the app, unit). Unit "text" means text_value only.
+METRICS: dict[str, tuple[str, str]] = {
+    "revenue_cr": ("Revenue from operations", "cr"),
+    "total_income_cr": ("Total income", "cr"),
+    "ebitda_cr": ("EBITDA", "cr"),
+    "pat_cr": ("Profit after tax", "cr"),
+    "eps": ("EPS", "rs"),
+    "net_worth_cr": ("Net worth", "cr"),
+    "total_assets_cr": ("Total assets", "cr"),
+    "total_debt_cr": ("Total debt", "cr"),
+    "aum_cr": ("Assets under management", "cr"),
+    "nav_per_unit": ("NAV per unit", "rs"),
+    "distribution_per_unit": ("Distribution per unit", "rs"),
+    "revenue_growth_pct": ("Revenue growth", "pct"),
+    "pat_growth_pct": ("Profit growth", "pct"),
+    "ebitda_margin_pct": ("EBITDA margin", "pct"),
+    "pat_margin_pct": ("PAT margin", "pct"),
+    "roe_pct": ("Return on equity", "pct"),
+    "roce_pct": ("Return on capital employed", "pct"),
+    "ronw_pct": ("Return on net worth", "pct"),
+    "debt_equity": ("Debt / equity", "x"),
+    "pe_ratio": ("P/E at issue price", "x"),
+    "market_cap_cr": ("Market cap at issue price", "cr"),
+    "valuation_cr": ("Reported valuation", "cr"),
+    "promoter_holding_pre_pct": ("Promoter holding before issue", "pct"),
+    "promoter_holding_post_pct": ("Promoter holding after issue", "pct"),
+    "top_customer_share_pct": ("Revenue from largest customers", "pct"),
+    "govt_revenue_share_pct": ("Revenue from government", "pct"),
+    "employees": ("Employees", "num"),
+    "business": ("Business", "text"),
+    "use_of_proceeds": ("Use of proceeds", "text"),
+    "terms_status": ("Issue terms status", "text"),
+    "risk_note": ("Risk noted by a source", "text"),
+    "other": ("Other", "text"),
+}
+_PERIOD_RE = __import__("re").compile(r"^((H[12]|Q[1-4]|9M)?FY\d{4}|AS_OF_\d{4}-\d{2}-\d{2})?$")
 REQUIRED = {
     "outcomes": ["company_name", "listing_open_price"],
     "subscription": ["company_name", "as_of"],
     "gmp": ["company_name", "observed_at"],
     "anchors": ["company_name", "investor_name"],
+    "metrics": ["company_name", "metric", "source_name"],
 }
 
 
@@ -372,8 +412,51 @@ def _import_anchors(session, text, config, res, now) -> None:
         res.updated += min(gone, len(anchors))
 
 
+def _import_metrics(session, text, config, res, now) -> None:
+    for i, row in _read(text, "metrics", res):
+        n_err = len(res.errors)
+        metric = row.get("metric", "").strip()
+        if metric not in METRICS:
+            res.err(i, "metric", f"unknown metric {metric!r}; see docs/DATA_IMPORT.md for the list")
+        period = row.get("period", "").strip().upper()
+        if not _PERIOD_RE.match(period):
+            res.err(i, "period", f"use FY2026, H1FY2027, Q2FY2027, 9MFY2026, AS_OF_2026-09-30 or blank; got {row['period']!r}")
+        unit = METRICS.get(metric, ("", ""))[1]
+        value = None
+        if row.get("value"):
+            value = parse_number(row["value"])
+            if value is None:
+                res.err(i, "value", f"not a number: {row['value']!r}")
+        txt = row.get("text") or None
+        if unit == "text" and not txt:
+            res.err(i, "text", f"{metric} needs text")
+        if unit and unit != "text" and value is None and not any(e["row"] == i and e["column"] == "value" for e in res.errors):
+            res.err(i, "value", f"{metric} needs a number")
+        if not row.get("source_name"):
+            res.err(i, "source_name", "required: who reported this")
+        at = parse_ist_datetime(row["observed_at"]) if row.get("observed_at") else now
+        if at is None:
+            res.err(i, "observed_at", f"unreadable {row['observed_at']!r}")
+        ipo, e = resolve_ipo(session, row)
+        if e:
+            res.err(i, None, e)
+        if len(res.errors) > n_err:
+            continue
+        m = session.scalar(select(IpoMetric).where(
+            IpoMetric.ipo_id == ipo.id, IpoMetric.metric == metric, IpoMetric.period == period,
+            IpoMetric.source == row["source_name"]))
+        if m is None:
+            m = IpoMetric(ipo_id=ipo.id, metric=metric, period=period, source=row["source_name"])
+            session.add(m)
+            res.imported += 1
+        else:
+            res.updated += 1
+        m.value, m.text_value, m.observed_at = value, txt, at
+        m.source_url, m.note = row.get("source_url") or None, row.get("note") or None
+
+
 _IMPORTERS = {"ipos": _import_ipos, "outcomes": _import_outcomes, "subscription": _import_subscription,
-              "gmp": _import_gmp, "anchors": _import_anchors}
+              "gmp": _import_gmp, "anchors": _import_anchors, "metrics": _import_metrics}
 
 
 def import_csv(session: Session, kind: str, text: str, config: AppConfig, *, strict: bool = False,

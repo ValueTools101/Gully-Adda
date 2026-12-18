@@ -60,3 +60,10 @@ def test_template_is_parseable_and_has_all_columns():
     from pathlib import Path
     tpl = Path(__file__).parents[1] / "templates" / "manual_upcoming_ipos.csv"
     assert tpl.read_text().strip().split(",") == COLUMNS
+
+
+def test_manual_csv_allows_zero_ofs_only():
+    ok, errs = parse_manual_csv("company_name,board,issue_size_cr,fresh_issue_cr,ofs_cr\nX Ltd,SME,70,70,0\n", "m", NOW)
+    assert errs == [] and ok[0].ofs_cr == 0
+    _, errs = parse_manual_csv("company_name,board,price_band_low\nX Ltd,SME,0\n", "m", NOW)
+    assert errs and errs[0]["column"] == "price_band_low"

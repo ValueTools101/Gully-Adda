@@ -164,3 +164,29 @@ def test_templates_match_importer_columns():
     for kind, file in {"outcomes": "listing_outcomes.csv", "subscription": "subscription_history.csv",
                        "gmp": "gmp_history.csv", "anchors": "anchor_investors.csv"}.items():
         assert (t / file).read_text().strip().split(",") == COLUMNS[kind]
+
+
+def test_metrics_import_validates_and_is_idempotent(session, config):
+    from app.models import IpoMetric
+    load_ipos(session, config)
+    csv = """company_name,board,metric,period,value,text,source_name,source_url,observed_at,note
+Fixture Hist One Ltd,MAINBOARD,revenue_cr,FY2023,120.5,,Prospectus p.210,https://example.invalid/rhp,2024-03-01,
+Fixture Hist One Ltd,MAINBOARD,revenue_cr,FY2023,118,,Site B,,2024-03-02,rounded
+Fixture Hist One Ltd,MAINBOARD,pat_margin_pct,h1fy2024,9.1,,Site B,,,
+Fixture Hist One Ltd,MAINBOARD,business,,,Makes widgets,Site B,,,
+Fixture Hist One Ltd,MAINBOARD,made_up_metric,FY2023,1,,Site B,,,
+Fixture Hist One Ltd,MAINBOARD,revenue_cr,2023,1,,Site B,,,
+Fixture Hist One Ltd,MAINBOARD,revenue_cr,FY2023,abc,,Site B,,,
+Fixture Hist One Ltd,MAINBOARD,business,,,,Site B,,,
+Fixture Hist One Ltd,MAINBOARD,pe_ratio,,30,,,,,
+Unknown Co,SME,pe_ratio,,30,,Site B,,,
+"""
+    res = import_csv(session, "metrics", csv, config, now=NOW)
+    assert res.imported == 4
+    errs = {(e["row"], e["column"]) for e in res.errors}
+    assert errs == {(6, "metric"), (7, "period"), (8, "value"), (9, "text"), (10, "source_name"), (11, None)}
+    assert session.scalar(select(IpoMetric).where(IpoMetric.metric == "pat_margin_pct")).period == "H1FY2024"
+    # same metric/period/source again updates instead of duplicating
+    res2 = import_csv(session, "metrics", csv, config, now=NOW)
+    assert (res2.imported, res2.updated) == (0, 4)
+    assert count(session, IpoMetric) == 4

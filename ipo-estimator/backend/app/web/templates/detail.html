@@ -42,6 +42,25 @@
 </section>
 
 <section class="panel">
+  <h2>Financials and key facts</h2>
+  {% if facts or figures %}
+  <p class="small muted">Each value shows who reported it. Rows marked in yellow are where sources disagree. Check the RHP before relying on any of them.</p>
+  {% if facts %}<ul class="facts-list">{% for f in facts %}<li><strong>{{ f.label }}:</strong> {{ f.text }}
+    <span class="small muted">({% if f.url %}<a href="{{ f.url }}" rel="noreferrer noopener" target="_blank">{{ f.source }}</a>{% else %}{{ f.source }}{% endif %}{% if f.note %}; {{ f.note }}{% endif %})</span></li>{% endfor %}</ul>{% endif %}
+  {% if figures %}
+  <div class="scroll"><table>
+    <thead><tr><th>Metric</th><th>Period</th><th class="r">Value</th><th>Source</th><th>Note</th></tr></thead>
+    <tbody>{% for g in figures %}{% for r in g.rows %}<tr class="{{ 'conflict' if g.conflict else '' }}">
+      {% if loop.first %}<td rowspan="{{ g.rows | length }}">{{ g.label }}{% if g.conflict %}<br><span class="small">sources disagree</span>{% endif %}</td><td rowspan="{{ g.rows | length }}">{{ g.period or '—' }}</td>{% endif %}
+      <td class="r">{{ r.value }}</td>
+      <td>{% if r.url %}<a href="{{ r.url }}" rel="noreferrer noopener" target="_blank">{{ r.source }}</a>{% else %}{{ r.source }}{% endif %}</td>
+      <td class="small">{{ r.note or '' }}</td></tr>{% endfor %}{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  {% else %}<p class="muted">No financials collected yet.</p>{% endif %}
+</section>
+
+<section class="panel">
   <h2>Subscription</h2>
   {% if sub_rows %}
   <div class="scroll"><table>

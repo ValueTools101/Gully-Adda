@@ -76,7 +76,8 @@ def parse_manual_csv(text: str, source: str, fetched_at: datetime) -> tuple[list
         for c in NUM_COLS:
             if row.get(c):
                 n = parse_number(row[c])
-                if n is None or n <= 0:
+                zero_ok = c in ("fresh_issue_cr", "ofs_cr")   # a fresh-only issue has OFS 0
+                if n is None or n < 0 or (n == 0 and not zero_ok):
                     err(c, f"must be a positive number, got {row[c]!r}")
                 vals[c] = n
         if row.get("lot_size"):

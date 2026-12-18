@@ -21,7 +21,7 @@ from ..adapters import REGISTRY, load_all
 from ..config import get_app_config, get_settings
 from ..db import get_session
 from ..models import (
-    AnchorInvestor, Board, GmpObservation, Ipo, IpoStatus, ListingOutcome, SubscriptionSnapshot,
+    IpoMetric, AnchorInvestor, Board, GmpObservation, Ipo, IpoStatus, ListingOutcome, SubscriptionSnapshot,
 )
 from ..services.merge import compute_status, field_conflicts, today_ist
 from . import auth
@@ -300,6 +300,7 @@ def install(app: FastAPI) -> None:
         anchors = session.scalars(select(AnchorInvestor).where(AnchorInvestor.ipo_id == ipo.id)
                                   .order_by(AnchorInvestor.amount_cr.desc().nulls_last())).all()
         outcome = session.scalar(select(ListingOutcome).where(ListingOutcome.ipo_id == ipo.id))
+        facts, figures = _metrics_view(session, ipo.id)
         latest = {}
         for fs in ipo.field_sources:
             cur = latest.get(fs.field)
@@ -311,6 +312,7 @@ def install(app: FastAPI) -> None:
             "cats": cats, "gmps": gmps, "anchors": anchors, "outcome": outcome, "provenance": prov,
             "conflicts": field_conflicts(ipo), "refs": ipo.source_refs,
             "anchor_total": sum(a.amount_cr or 0 for a in anchors) if anchors else None,
+            "facts": facts, "figures": figures,
         })
 
     # -- past IPOs --------------------------------------------------------------------
@@ -402,3 +404,41 @@ def _safe_next(n: str) -> str:
 
 def _last_gmp_before_listing(session: Session, ipo_ids: list[int]) -> dict[int, GmpObservation]:
     return _latest_gmp(session, ipo_ids)  # importer and discovery already refuse GMP on/after listing day
+
+
+def fmt_metric(value: float | None, unit: str) -> str:
+    if value is None:
+        return "—"
+    return {"cr": fmt_cr, "rs": fmt_rs, "pct": lambda v: fmt_pct(v, sign=False),
+            "x": lambda v: f"{v:.2f}x", "num": lambda v: fmt_num(v, 0)}.get(unit, fmt_num)(value)
+
+
+def _period_key(p: str) -> tuple:
+    import re
+    m = re.search(r"(\d{4})", p)
+    year = int(m.group(1)) if m else 0
+    sub = 2 if p.startswith("FY") else 1   # full year after its half-year
+    return (-year, -sub, p)
+
+
+def _metrics_view(session: Session, ipo_id: int):
+    """Text facts, and figure groups [{label, period, rows:[...], conflict}] in a stable order."""
+    from ..importers import METRICS
+    order = {k: i for i, k in enumerate(METRICS)}
+    rows = session.scalars(select(IpoMetric).where(IpoMetric.ipo_id == ipo_id)).all()
+    facts = sorted((r for r in rows if METRICS.get(r.metric, ("", "text"))[1] == "text"),
+                   key=lambda r: (order.get(r.metric, 99), r.source))
+    groups: dict[tuple, list[IpoMetric]] = {}
+    for r in rows:
+        if METRICS.get(r.metric, ("", "text"))[1] != "text":
+            groups.setdefault((r.metric, r.period), []).append(r)
+    figures = []
+    for (metric, period), rs in sorted(groups.items(), key=lambda kv: (order.get(kv[0][0], 99), _period_key(kv[0][1]))):
+        label, unit = METRICS[metric]
+        vals = [r.value for r in rs if r.value is not None]
+        conflict = len(vals) > 1 and (max(vals) - min(vals)) > max(abs(max(vals)) * 0.01, 0.01)
+        figures.append({"label": label, "period": period.replace("AS_OF_", "as of "), "conflict": conflict,
+                        "rows": [{"value": fmt_metric(r.value, unit), "source": r.source, "url": r.source_url,
+                                  "note": r.note, "at": r.observed_at} for r in sorted(rs, key=lambda r: r.source)]})
+    return [{"label": METRICS.get(f.metric, (f.metric,))[0], "text": f.text_value, "source": f.source,
+             "url": f.source_url, "note": f.note, "at": f.observed_at} for f in facts], figures

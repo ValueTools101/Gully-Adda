@@ -15,7 +15,7 @@
         <div>{{ board_badge(ipo.board) }} {{ status_badge(c.status) }}{% if c.stale %} <span class="badge stale" title="No source has confirmed this IPO recently">Stale</span>{% endif %}{% if ipo.is_demo %} <span class="badge demo-b">Demo</span>{% endif %}</div>
       </div>
       <dl class="facts">
-        <div><dt>Dates</dt><dd>{{ ipo.open_date | d }} – {{ ipo.close_date | d }}</dd></div>
+        <div><dt>Dates</dt><dd>{% if ipo.open_date %}{{ ipo.open_date | d }} – {{ ipo.close_date | d }}{% else %}<span class="muted">Not confirmed yet</span>{% endif %}</dd></div>
         <div><dt>Price</dt><dd>{% if ipo.issue_price %}{{ ipo.issue_price | rs }}{% else %}{{ ipo.price_band_low | band(ipo.price_band_high) }}{% endif %}</dd></div>
         <div><dt>Lot</dt><dd>{% if ipo.lot_size %}{{ ipo.lot_size | num(0) }} shares{% if c.min_investment %} · {{ c.min_investment | rs(0) }}{% endif %}{% else %}—{% endif %}</dd></div>
         <div><dt>Size</dt><dd>{{ ipo.issue_size_cr | cr }}</dd></div>

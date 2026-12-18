@@ -87,6 +87,26 @@ def test_detail_shows_sources_and_conflicts(web):
     assert web.get("/ipo/9999").status_code == 404
 
 
+def test_detail_shows_metrics_with_sources_and_conflicts(web, engine, config):
+    Session = sessionmaker(bind=engine, expire_on_commit=False)
+    with Session() as s:
+        res = import_csv(s, "metrics", "company_name,board,metric,period,value,text,source_name,source_url\n"
+                         "Fixture Past Co,SME,revenue_cr,FY2024,100,,Site A,https://a.example.invalid/x\n"
+                         "Fixture Past Co,SME,revenue_cr,FY2024,150,,Site B,\n"
+                         "Fixture Past Co,SME,pat_cr,FY2024,12,,Site A,\n"
+                         "Fixture Past Co,SME,business,,,Makes fixtures,Site A,\n", config, now=NOW)
+        assert res.errors == []
+    login(web)
+    pid = re.search(r'href="/ipo/(\d+)">[^<]*Fixture Past Co', web.get("/past").text).group(1)
+    page = web.get(f"/ipo/{pid}").text
+    assert "Financials and key facts" in page and "Makes fixtures" in page
+    assert "https://a.example.invalid/x" in page and "Site B" in page
+    rev = page[page.index("Revenue"):page.index("Revenue") + 1500]
+    assert "sources disagree" in rev
+    pat = page[page.index("Profit after tax"):page.index("Profit after tax") + 300]
+    assert "sources disagree" not in pat
+
+
 def test_past_page_shows_outcome(web):
     login(web)
     page = web.get("/past").text

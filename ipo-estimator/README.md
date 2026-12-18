@@ -63,7 +63,7 @@ automatically for your domain), or keep it private on a Tailscale network.
 python -m app.cli discover               # refresh IPO list from enabled sources
 python -m app.cli list                   # print what is in the database
 python -m app.cli validate-csv FILE.csv  # check an upcoming-IPO CSV without importing it
-python -m app.cli import KIND FILE.csv   # historical data: ipos, outcomes, subscription, gmp, anchors
+python -m app.cli import KIND FILE.csv   # historical data: ipos, outcomes, subscription, gmp, anchors, metrics (financials and key facts)
 python -m app.cli quality-report         # data quality report (markdown + json)
 uvicorn app.api.main:app --reload        # website + API on :8000
 ```

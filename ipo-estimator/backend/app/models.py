@@ -261,3 +261,28 @@ class JobRun(Base):
     items_written: Mapped[int] = mapped_column(default=0)
     error: Mapped[str | None] = mapped_column(Text)
     details: Mapped[dict | None] = mapped_column(JSON)
+
+
+class IpoMetric(Base):
+    """One fact about an IPO as one source states it: a financial figure for a
+    period (revenue_cr FY2026), a ratio (roe_pct), or a short text fact
+    (business, terms_status). Several sources can report the same metric and
+    period; all are kept, and disagreements are shown, never averaged.
+    Filled from CSV now, from RHP extraction in Phase 3."""
+
+    __tablename__ = "ipo_metrics"
+    __table_args__ = (
+        UniqueConstraint("ipo_id", "metric", "period", "source"),
+        Index("ix_metric_ipo", "ipo_id", "metric"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ipo_id: Mapped[int] = mapped_column(ForeignKey("ipos.id", ondelete="CASCADE"))
+    metric: Mapped[str] = mapped_column(String(60))        # see importers.METRICS
+    period: Mapped[str] = mapped_column(String(20), default="")   # FY2026, H1FY2027, '' for point-in-time
+    value: Mapped[float | None] = mapped_column(Float)
+    text_value: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(80))
+    source_url: Mapped[str | None] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(UTCDateTime)  # when it was collected (leakage control)
+    note: Mapped[str | None] = mapped_column(Text)
