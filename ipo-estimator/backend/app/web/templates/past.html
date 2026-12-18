@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead"><h1>Past IPOs</h1>{{ board_filter('/past', board) }}</div>
 {% if summary %}<p class="muted">{{ summary.n }} listings · {{ summary.positive }} opened above issue price · median listing gain {{ summary.median | pct }}</p>{% endif %}
-<p class="small muted">Predicted values appear here once the model exists, so you can see how it would have done.</p>
+{% if model %}<p class="small muted">"Predicted" is the backtest estimate: each IPO predicted using only IPOs that listed before it ({{ model.label | lower }}). Blank where there was too little earlier history.</p>{% else %}<p class="small muted">Predicted values appear here once a model is trained.</p>{% endif %}
 {% if items %}
 <div class="scroll"><table>
   <thead><tr><th>Company</th><th>Board</th><th>Listed</th><th class="r">Issue</th><th class="r">Open</th><th class="r">Listing gain</th><th class="r">Day-1 close</th><th class="r">Last GMP</th><th class="r">Predicted</th></tr></thead>
@@ -12,7 +12,7 @@
     <td class="r">{{ i.ipo.issue_price | rs }}</td><td class="r">{{ i.out.listing_open_price | rs }}</td>
     <td class="r {{ gain_class(i.out.listing_gain_pct) }}">{{ i.out.listing_gain_pct | pct }}</td>
     <td class="r {{ gain_class(i.out.day1_close_gain_pct) }}">{{ i.out.day1_close_gain_pct | pct }}</td>
-    <td class="r">{{ i.gmp_pct | pct }}</td><td class="r muted">—</td>
+    <td class="r">{{ i.gmp_pct | pct }}</td><td class="r">{{ i.pred | pct if i.pred is not none else '—' }}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
 {% else %}<p class="empty">No listing outcomes yet. Import them on the <a href="/data">Data</a> page.</p>{% endif %}

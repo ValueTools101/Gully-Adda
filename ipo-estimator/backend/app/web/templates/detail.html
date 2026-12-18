@@ -29,7 +29,31 @@
   </div>
   <div class="panel">
     <h2>Estimate</h2>
-    <p class="muted">No estimate yet. The model is built in a later phase. Until then this page shows only the data collected so far.</p>
+    {% if est %}{% set e = est.e %}
+    <p class="big"><strong class="{{ gain_class(e.gain_pct) }}">{{ e.gain_pct | pct }}</strong> estimated listing gain
+      {% if e.gmp_rs is not none %}<span class="muted">(≈ {{ e.gmp_rs | rs(0) }} a share over {{ (ipo.issue_price or ipo.price_band_high) | rs(0) }})</span>{% endif %}</p>
+    <dl class="kv">
+      <dt>Likely range</dt><dd>{{ e.low_pct | pct }} to {{ e.high_pct | pct }} <span class="small muted">(aimed at 8 in 10 past IPOs landing inside; see Status for how often it did)</span></dd>
+      <dt>Confidence</dt><dd><span class="badge {{ est.conf_class }}">{{ e.confidence | lower }}</span> · made {{ est.stage }}, {{ e.created_at | dt }}</dd>
+      <dt>Method</dt><dd>{{ {'recent_avg': 'Average of the last 10 listings', 'gmp_only': 'Last reported GMP, taken as-is', 'sub_ridge': 'Subscription-only regression', 'gmp_sub_ridge': 'GMP + subscription regression'}[est.inputs.model] }}</dd>
+      <dt>Inputs used</dt><dd>GMP {% if est.inputs.gmp_pct is not none %}{{ est.inputs.gmp_pct | pct }} <small>({{ est.inputs.gmp_source }}, {{ est.inputs.gmp_at[:16] | replace('T', ' ') }} UTC)</small>{% else %}—{% endif %}<br>
+        Subscription {% if est.inputs.sub is not none %}{{ est.inputs.sub | num }}x <small>({{ est.inputs.sub_source }}, {{ est.inputs.sub_at[:16] | replace('T', ' ') }} UTC)</small>{% else %}—{% endif %}</dd>
+    </dl>
+    <h3>What drives it</h3>
+    <ul class="facts-list">{% for d in est.drivers %}<li>{{ d.text }}</li>{% endfor %}</ul>
+    {% if e.note %}<p class="warn">{{ e.note }}</p>{% endif %}
+    {% if model and model.run.chosen == 'gmp_only' and est.inputs.model == 'gmp_only' %}<p class="small muted">Why this matches the GMP: on {{ model.common_n }} past mainboard IPOs, simply reading the last GMP was off by {{ model.gmp.common.mae }} points on average. The best model built from GMP and subscription was off by more, so the app uses the GMP itself. It will switch automatically if a retrained model does better.</p>{% endif %}
+    {% if history | length > 1 %}
+    <h3>How the estimate changed</h3>
+    <div class="scroll"><table><thead><tr><th>When</th><th>Stage</th><th class="r">Estimate</th><th class="r">Range</th><th>Confidence</th></tr></thead>
+      <tbody>{% for h in history %}<tr><td>{{ h.created_at | dt }}</td><td>{{ h.stage | replace('_', ' ') | lower }}</td><td class="r">{{ h.gain_pct | pct }}</td><td class="r">{{ h.low_pct | pct }} to {{ h.high_pct | pct }}</td><td>{{ h.confidence | lower }}</td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
+    {% elif outcome and backtest_pred is not none %}
+    <p>Backtest estimate (made using only IPOs that listed before this one): <strong>{{ backtest_pred | pct }}</strong>; actual {{ outcome.listing_gain_pct | pct }}.</p>
+    {% elif outcome %}<p class="muted">This IPO is part of the training history. It had too little earlier history (or missing inputs) for a backtest estimate.</p>
+    {% else %}
+    <p class="muted">No estimate. {{ skip or 'The model has not been trained yet.' }}</p>
+    {% endif %}
     {% if outcome %}
     <h2>Actual listing</h2>
     <dl class="kv">

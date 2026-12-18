@@ -20,6 +20,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Date,
     DateTime,
     Enum,
@@ -285,4 +286,42 @@ class IpoMetric(Base):
     source: Mapped[str] = mapped_column(String(80))
     source_url: Mapped[str | None] = mapped_column(Text)
     observed_at: Mapped[datetime] = mapped_column(UTCDateTime)  # when it was collected (leakage control)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class ModelRun(Base):
+    """One training run: its walk-forward backtest metrics and whether it is the active model."""
+
+    __tablename__ = "model_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[str] = mapped_column(String(40), unique=True)
+    trained_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    n_train: Mapped[int] = mapped_column(Integer)
+    chosen: Mapped[str] = mapped_column(String(40))           # which candidate is used for estimates
+    metrics_json: Mapped[str] = mapped_column(Text)           # per-candidate backtest metrics
+    params_json: Mapped[str] = mapped_column(Text)            # fitted coefficients, residual quantiles
+    beats_baseline: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class Estimate(Base):
+    """Every estimate ever made, so its history can be charted. Never overwritten."""
+
+    __tablename__ = "estimates"
+    __table_args__ = (Index("ix_est_ipo_time", "ipo_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ipo_id: Mapped[int] = mapped_column(ForeignKey("ipos.id", ondelete="CASCADE"))
+    model_run_id: Mapped[int | None] = mapped_column(ForeignKey("model_runs.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    stage: Mapped[str] = mapped_column(String(30))            # PRE_OPEN, DURING_BIDDING, AFTER_CLOSE
+    gain_pct: Mapped[float | None] = mapped_column(Float)     # point estimate of listing gain %
+    low_pct: Mapped[float | None] = mapped_column(Float)
+    high_pct: Mapped[float | None] = mapped_column(Float)
+    gmp_rs: Mapped[float | None] = mapped_column(Float)       # the same estimate as a premium in rupees
+    confidence: Mapped[str] = mapped_column(String(10))       # LOW, MEDIUM, HIGH
+    inputs_json: Mapped[str] = mapped_column(Text)            # the exact inputs used, with their timestamps
+    drivers_json: Mapped[str] = mapped_column(Text)           # plain-language contributions
     note: Mapped[str | None] = mapped_column(Text)

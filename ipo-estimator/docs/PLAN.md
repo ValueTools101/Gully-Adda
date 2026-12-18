@@ -116,3 +116,14 @@ live in a Claude session. Plan for Phase 7:
 * **Private link:** HTTPS via Caddy on a domain or subdomain you own, behind
   the family password and with search engines blocked. Alternatively keep it
   completely private on Tailscale.
+
+
+## Status update (18 Dec 2026): first model
+
+- 33 past mainboard listings (Aug–Dec 2026) collected by web search from public IPO sites, each row with its link.
+  Fetching those sites directly is blocked from the build sandbox, so this was done by search; on the server the
+  adapters can fetch them.
+- Walk-forward backtest on the 18 IPOs every method could score: last GMP as-is MAE 5.1 points, GMP + subscription
+  regression 7.5, subscription-only 9.7, last-10 average 17.9. The app therefore uses the GMP itself and says so.
+- The 80% range held for only 65% of past IPOs: too few listings to calibrate. Needs more history.
+- Next: more history (2024–2026, SME too), then Phase 3 features (financials, news, market context) and a retest.

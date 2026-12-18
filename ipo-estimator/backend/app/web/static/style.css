@@ -63,3 +63,6 @@ button[type=submit]{font:inherit;background:var(--brand);color:#fff;border:0;bor
 .upload{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}.upload label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .upload label.check{flex-direction:row;align-items:center}
 .facts-list{padding-left:18px;margin:6px 0 12px}.facts-list li{margin:4px 0}
+.conf-low{background:#fde8e8;color:#8a1c1c}.conf-med{background:#fff4d6;color:#7a5600}.conf-high{background:#e3f5e8;color:#17602d}
+p.big{font-size:1.15rem;margin:4px 0 10px}p.big strong{font-size:1.6rem}
+tr.chosen td{font-weight:600}.ok{color:#17602d}

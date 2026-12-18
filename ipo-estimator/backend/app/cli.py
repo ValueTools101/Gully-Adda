@@ -80,6 +80,29 @@ def cmd_quality(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_train(args: argparse.Namespace) -> int:
+    from .db import session_factory
+    from .ml.baseline import train
+    with session_factory()() as s:
+        run = train(s)
+        bt = json.loads(run.metrics_json)
+        print(f"model {run.version}: {run.note}")
+        print(f"{'candidate':34} {'MAE':>6} {'RMSE':>6} {'dir':>6} {'n':>4}  80% band  coverage")
+        for c, m in bt["candidates"].items():
+            cm = m["common"]
+            print(f"{m['label']:34} {cm.get('mae', '-'):>6} {cm.get('rmse', '-'):>6} {cm.get('direction_acc', '-'):>6} "
+                  f"{cm.get('n', 0):>4}  ±{m['q80']}  {m['coverage']} (n={m['coverage_n']})")
+    return 0
+
+
+def cmd_estimate(args: argparse.Namespace) -> int:
+    from .db import session_factory
+    from .ml.baseline import estimate_all
+    with session_factory()() as s:
+        print(json.dumps(estimate_all(s), indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=get_settings().log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     p = argparse.ArgumentParser(prog="ipo")
@@ -98,6 +121,8 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("quality-report", help="write the data quality report")
     q.add_argument("--out", default="./data/reports")
     q.set_defaults(fn=cmd_quality)
+    sub.add_parser("train", help="retrain the listing-gain model and run the walk-forward backtest").set_defaults(fn=cmd_train)
+    sub.add_parser("estimate", help="write fresh estimates for upcoming, open and closed IPOs").set_defaults(fn=cmd_estimate)
     args = p.parse_args(argv)
     return args.fn(args)
 

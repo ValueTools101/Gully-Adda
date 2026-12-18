@@ -269,8 +269,12 @@ def install(app: FastAPI) -> None:
         gmp, sub = _latest_gmp(session, ids), _latest_total_sub(session, ids)
         today = today_ist()
         groups: dict[str, list[dict[str, Any]]] = {"OPEN": [], "UPCOMING": [], "CLOSED": [], "LISTED": []}
+        ests = _latest_estimates(session, ids)
+        outs = {o.ipo_id: o for o in session.scalars(select(ListingOutcome).where(ListingOutcome.ipo_id.in_(ids)))} if ids else {}
         for ipo in ipos:
             c = _card(ipo, gmp.get(ipo.id), sub.get(ipo.id))
+            c["est"] = _estimate_view(ests[ipo.id]) if ipo.id in ests else None
+            c["out"] = outs.get(ipo.id)
             st = c["status"].value
             if st == "LISTED" and (ipo.listing_date is None or (today - ipo.listing_date).days > 30):
                 continue
@@ -301,6 +305,13 @@ def install(app: FastAPI) -> None:
                                   .order_by(AnchorInvestor.amount_cr.desc().nulls_last())).all()
         outcome = session.scalar(select(ListingOutcome).where(ListingOutcome.ipo_id == ipo.id))
         facts, figures = _metrics_view(session, ipo.id)
+        from ..models import Estimate
+        history = session.scalars(select(Estimate).where(Estimate.ipo_id == ipo.id).order_by(Estimate.created_at.desc())).all()
+        model = _model_view(session)
+        skip = None
+        if not history and model and outcome is None:
+            from ..ml.baseline import estimate_one
+            skip = estimate_one(session, ipo, model["run"], datetime.now(timezone.utc)).get("skip")
         latest = {}
         for fs in ipo.field_sources:
             cur = latest.get(fs.field)
@@ -313,6 +324,8 @@ def install(app: FastAPI) -> None:
             "conflicts": field_conflicts(ipo), "refs": ipo.source_refs,
             "anchor_total": sum(a.amount_cr or 0 for a in anchors) if anchors else None,
             "facts": facts, "figures": figures,
+            "est": _estimate_view(history[0]) if history else None, "history": history, "model": model, "skip": skip,
+            "backtest_pred": (model["preds"].get(str(ipo.id)) if model else None),
         })
 
     # -- past IPOs --------------------------------------------------------------------
@@ -323,6 +336,7 @@ def install(app: FastAPI) -> None:
             q = q.where(Ipo.board == board)
         rows = session.execute(q.order_by(ListingOutcome.listing_date.desc().nulls_last()).limit(300)).all()
         gmp = _last_gmp_before_listing(session, [i.id for i, _ in rows])
+        model = _model_view(session)
         items = []
         for ipo, out in rows:
             g = gmp.get(ipo.id)
@@ -330,7 +344,8 @@ def install(app: FastAPI) -> None:
             if g is not None:
                 g_pct = g.gmp_pct if g.gmp_pct is not None else (
                     g.gmp_rs / ipo.issue_price * 100 if g.gmp_rs is not None and ipo.issue_price else None)
-            items.append({"ipo": ipo, "out": out, "gmp_pct": g_pct})
+            items.append({"ipo": ipo, "out": out, "gmp_pct": g_pct,
+                          "pred": model["preds"].get(str(ipo.id)) if model else None})
         gains = [i["out"].listing_gain_pct for i in items if i["out"].listing_gain_pct is not None]
         summary = None
         if gains:
@@ -338,7 +353,7 @@ def install(app: FastAPI) -> None:
             summary = {"n": len(gains), "positive": sum(g > 0 for g in gains),
                        "median": srt[len(srt) // 2] if len(srt) % 2 else (srt[len(srt) // 2 - 1] + srt[len(srt) // 2]) / 2}
         return render(request, "past.html", {"items": items, "board": board.value if board else None,
-                                             "summary": summary})
+                                             "summary": summary, "model": model})
 
     # -- status -----------------------------------------------------------------------
     @app.get("/status", response_class=HTMLResponse, dependencies=[Login])
@@ -356,7 +371,7 @@ def install(app: FastAPI) -> None:
             for k in ("last_success", "last_failure"):
                 j[k] = fmt_dt(datetime.fromisoformat(j[k])) if j[k] else None
         return render(request, "status.html", {"jobs": jobs, "sources": srcs,
-                                               "report": build_report(session)})
+                                               "report": build_report(session), "model": _model_view(session)})
 
     # -- data: imports and quality ---------------------------------------------------
     @app.get("/data", response_class=HTMLResponse, dependencies=[Login])
@@ -419,6 +434,40 @@ def _period_key(p: str) -> tuple:
     year = int(m.group(1)) if m else 0
     sub = 2 if p.startswith("FY") else 1   # full year after its half-year
     return (-year, -sub, p)
+
+
+CONF_CLASS = {"LOW": "conf-low", "MEDIUM": "conf-med", "HIGH": "conf-high"}
+STAGE_LABEL = {"PRE_OPEN": "before bidding", "DURING_BIDDING": "during bidding", "AFTER_CLOSE": "after bidding closed"}
+
+
+def _latest_estimates(session: Session, ipo_ids: list[int]) -> dict[int, Any]:
+    from ..models import Estimate
+    out: dict[int, Any] = {}
+    if not ipo_ids:
+        return out
+    for e in session.scalars(select(Estimate).where(Estimate.ipo_id.in_(ipo_ids)).order_by(Estimate.created_at)):
+        out[e.ipo_id] = e
+    return out
+
+
+def _model_view(session: Session) -> dict | None:
+    import json as _json
+    from ..ml.baseline import LABEL, active_run
+    run = active_run(session)
+    if run is None:
+        return None
+    bt = _json.loads(run.metrics_json)
+    cands = [{"key": k, **v} for k, v in bt["candidates"].items()]
+    return {"run": run, "label": LABEL[run.chosen], "cands": cands, "common_n": bt["common_n"],
+            "preds": bt["preds"].get(run.chosen, {}), "chosen": bt["candidates"][run.chosen],
+            "baseline": bt["candidates"]["recent_avg"], "gmp": bt["candidates"]["gmp_only"]}
+
+
+def _estimate_view(e) -> dict:
+    import json as _json
+    inp = _json.loads(e.inputs_json)
+    return {"e": e, "inputs": inp, "drivers": _json.loads(e.drivers_json), "conf_class": CONF_CLASS.get(e.confidence, ""),
+            "stage": STAGE_LABEL.get(e.stage, e.stage)}
 
 
 def _metrics_view(session: Session, ipo_id: int):

@@ -184,3 +184,28 @@ the import order and the leakage rules.
 ## Coming in later phases
 
 Retraining and deployment are documented as they are built (Phases 5 and 7).
+
+## Estimates (first model)
+
+```bash
+python -m app.cli train      # walk-forward backtest of every method; makes the best one active
+python -m app.cli estimate   # writes a new estimate for each upcoming/open/closed IPO whose inputs changed
+```
+
+The model lives in `backend/app/ml/baseline.py`. It compares four methods on the same past mainboard listings,
+each predicted only from IPOs that listed before it:
+
+| Method | What it does |
+|---|---|
+| Average of the last 10 listings | the naive baseline |
+| Last reported GMP, taken as-is | the grey market's own guess |
+| Subscription-only regression | listing gain from log(1 + total subscription) |
+| GMP + subscription regression | both together (ridge regression) |
+
+The one with the lowest average miss (MAE) is used, and the Status page shows all four, honestly, including
+when nothing beats the GMP or the naive baseline. The range is the 80th percentile of that method's own past
+misses. Inputs are taken strictly before listing day (00:00 IST). SME IPOs and InvITs/REITs are not estimated
+yet, and nor are IPOs without a price band. Every estimate is kept, so each IPO page shows how it changed.
+
+Historical listings go in through the normal imports (`ipos`, `outcomes`, `subscription`, `gmp`); see
+`docs/DATA_IMPORT.md`. Retrain after adding listings.

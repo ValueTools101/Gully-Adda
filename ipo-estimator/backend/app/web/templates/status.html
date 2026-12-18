@@ -22,7 +22,18 @@
 </section>
 <section class="panel">
   <h2>Model</h2>
-  <p class="muted">No model trained yet. Backtest metrics, the model version and whether it beats the simple baseline will appear here.</p>
+  {% if model %}{% set r = model.run %}
+  <p>Version <strong>{{ r.version }}</strong>, trained {{ r.trained_at | dt }} on {{ r.n_train }} past mainboard listings. In use: <strong>{{ model.label }}</strong>.</p>
+  <p class="{{ 'ok' if r.beats_baseline else 'warn' }}">{{ r.note }}</p>
+  <p class="small muted">Walk-forward backtest: every past IPO is predicted using only IPOs that listed before it. All rows below are scored on the same {{ model.common_n }} IPOs. MAE is the average miss in percentage points of listing gain. "Direction" is how often it got above or below the issue price right. The range is aimed at 8 in 10.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Method</th><th class="r">MAE</th><th class="r">RMSE</th><th class="r">Direction</th><th class="r">IPOs</th><th class="r">Range ±</th><th class="r">Inside range</th></tr></thead>
+    <tbody>{% for c in model.cands %}<tr{% if c.key == r.chosen %} class="chosen"{% endif %}><td>{{ c.label }}{% if c.key == r.chosen %} <span class="badge">in use</span>{% endif %}</td>
+      <td class="r">{{ c.common.mae }}</td><td class="r">{{ c.common.rmse }}</td><td class="r">{{ ((c.common.direction_acc or 0) * 100) | round | int }}%</td><td class="r">{{ c.common.n }}</td>
+      <td class="r">{{ c.q80 }}</td><td class="r">{% if c.coverage is not none %}{{ (c.coverage * 100) | round | int }}% <small>of {{ c.coverage_n }}</small>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="small muted">Mainboard only. SME IPOs are not estimated until SME listing history is loaded.</p>
+  {% else %}<p class="muted">No model trained yet. Run <code>python -m app.cli train</code> after importing listing history.</p>{% endif %}
 </section>
 <section class="panel">
   <h2>Training data</h2>

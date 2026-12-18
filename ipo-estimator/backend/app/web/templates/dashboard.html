@@ -22,7 +22,8 @@
         {% if key in ('CLOSED', 'LISTED') %}<div><dt>Listing</dt><dd>{{ ipo.listing_date | d }}</dd></div>{% endif %}
         <div><dt>Subscribed</dt><dd>{% if c.sub %}{{ c.sub.times_subscribed | num }}x <small>{{ c.sub.captured_at | ago }}</small>{% else %}—{% endif %}</dd></div>
         <div><dt>GMP</dt><dd class="{{ gain_class(c.gmp_pct) }}">{% if c.gmp %}{{ c.gmp.gmp_rs | rs }}{% if c.gmp_pct is not none %} ({{ c.gmp_pct | pct }}){% endif %} <small>{{ c.gmp.source }}, {{ c.gmp.observed_at | ago }}</small>{% else %}—{% endif %}</dd></div>
-        <div class="estimate"><dt>Estimated listing gain</dt><dd class="muted">Not available yet (model not trained)</dd></div>
+        {% if c.out and c.out.listing_gain_pct is not none %}<div class="estimate"><dt>Actual listing gain</dt><dd><strong class="{{ gain_class(c.out.listing_gain_pct) }}">{{ c.out.listing_gain_pct | pct }}</strong> <span class="small">opened at {{ c.out.listing_open_price | rs }}</span></dd></div>
+        {% else %}<div class="estimate"><dt>Estimated listing gain</dt><dd>{% if c.est %}{% set e = c.est.e %}<strong class="{{ gain_class(e.gain_pct) }}">{{ e.gain_pct | pct }}</strong> <span class="small">range {{ e.low_pct | pct }} to {{ e.high_pct | pct }}</span>{% if e.gmp_rs is not none %} <span class="small">· ≈ {{ e.gmp_rs | rs(0) }} a share</span>{% endif %} <span class="badge {{ c.est.conf_class }}">{{ e.confidence | lower }} confidence</span> <small>{{ c.est.stage }}, {{ e.created_at | ago }}</small>{% else %}<span class="muted">Not estimated (see the IPO page for why)</span>{% endif %}</dd></div>{% endif %}
       </dl>
       <div class="card-foot">Last confirmed {{ ipo.last_seen_at | ago }}</div>
     </a>

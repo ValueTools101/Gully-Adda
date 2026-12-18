@@ -160,3 +160,20 @@ def test_number_formatting():
     assert fmt_num(2) == "2.00" and fmt_num(1.2) == "1.20" and fmt_num(None) == "—"
     assert fmt_band(95, 95) == "₹95" and fmt_band(240, 252) == "₹240 – ₹252" and fmt_band(None, None) == "—"
     assert fmt_pct(-8.333) == "−8.33%" and fmt_pct(15.08) == "+15.08%"
+
+
+def test_model_shows_on_status_past_and_detail(web, engine, config):
+    from app.ml import baseline
+    from .test_model import load
+    Session = sessionmaker(bind=engine, expire_on_commit=False)
+    with Session() as s:
+        load(s, config)
+        baseline.train(s, now=NOW)
+        baseline.estimate_all(s, now=NOW)
+    login(web)
+    status = web.get("/status").text
+    assert "Walk-forward backtest" in status and "in use" in status and "Average of the last 10 listings" in status
+    past = web.get("/past").text
+    assert "backtest estimate" in past
+    home = web.get("/").text
+    assert "Estimated listing gain" in home and ("confidence" in home or "Not estimated" in home)
